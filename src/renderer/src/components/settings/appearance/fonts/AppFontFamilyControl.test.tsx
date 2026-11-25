@@ -12,6 +12,12 @@ const SUGGESTIONS = ['Inter', 'Monaco', 'Menlo', DEFAULT_APP_FONT_FAMILY]
 
 beforeAll(() => {
   Element.prototype.scrollIntoView ??= () => {}
+  // The font list is virtualized: without a measured viewport it renders no rows.
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(320)
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(320)
+  // Newer virtual-core measures the scroll viewport by its client box instead.
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(320)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(320)
 })
 
 afterEach(() => {
