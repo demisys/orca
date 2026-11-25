@@ -1,6 +1,4 @@
 import {
-  contextTokensFromUsage,
-  MAX_CONTEXT_MODEL_ID_CHARS,
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextReport,
   type AgentSessionContextUsage,
@@ -13,13 +11,13 @@ import {
   claudeContextResetKind,
   claudeContextWindowFromResult,
   claudeContextWindowHint,
-  claudeTokenUsage,
+  claudeAssistantUsage,
   type ClaudeContextReportListener,
   type ClaudeContextReportTarget,
   type ClaudeMainThreadModel
 } from './claude-context-usage'
 import type { ClaudeOpenTurn, ClaudeStoppedTurnEnd } from '../structured/turns/claude-open-turn'
-import { claudeRecord, claudeText } from '../structured/journal/claude-structured-item-translation'
+import { claudeText } from '../structured/journal/claude-structured-item-translation'
 import { claudeChecksContextWithoutQueueing } from '../cli-capabilities/claude-hook-event-versions'
 import type { ClaudeTurnEnd } from '../structured/turns/claude-turn-lifecycle-item'
 import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
@@ -57,6 +55,8 @@ export class ClaudeContextFacts {
     contextUsage: AgentSessionContextUsage
   }>((left, right) => sameAgentSessionContextUsageFacts(left.contextUsage, right.contextUsage))
   private readonly releaseFlush: (() => void) | undefined
+  /** Cache reads refresh at the TTL they were written with, which only writes reveal. */
+  private promptCacheTtlSeconds: number | null = null
   private readonly requestListeners = new Set<ClaudeContextReportListener>()
   private readonly activityListeners = new Set<() => void>()
 
@@ -125,20 +125,15 @@ export class ClaudeContextFacts {
 
   /** Observe after journaling so usage, including tool-only responses, lands on the opened turn. */
   observeResponse(message: Record<string, unknown>, observedAt: number): void {
-    if (message.type !== 'assistant' || !isRootClaudeFrame(message)) {
+    const response = claudeAssistantUsage(message, observedAt, this.promptCacheTtlSeconds)
+    if (!response) {
       return
     }
-    const response = claudeRecord(message.message)
-    // Synthetic responses have zero usage and placeholder models.
-    const usage = claudeTokenUsage(response?.usage)
-    if (!usage || contextTokensFromUsage(usage) === 0) {
-      return
-    }
-    const named = claudeText(response?.model)
-    const model = named && named.length <= MAX_CONTEXT_MODEL_ID_CHARS ? named : null
+    const { model, usage, usedTokens, cache } = response
     if (model) {
       this.mainModel = { ...this.mainModel, responseModel: model }
     }
+    this.promptCacheTtlSeconds = cache?.promptCache.ttlSeconds ?? this.promptCacheTtlSeconds
     const hint: AgentSessionContextWindow | null =
       this.windowHint === null ? null : { tokens: this.windowHint, capturedAt: observedAt }
     let window: AgentSessionContextWindow | undefined
@@ -146,6 +141,7 @@ export class ClaudeContextFacts {
       // After a model change, only a configured hint can serve estimates before the report.
       if (!hint) {
         this.usedCounts += 1
+        this.write(cache)
         return
       }
       window = hint
@@ -153,6 +149,7 @@ export class ClaudeContextFacts {
     } else if (model && this.servedModel !== null && model !== this.servedModel) {
       // Plan approval can switch models mid-turn without a new init.
       this.modelMayHaveChanged(observedAt)
+      this.write(cache)
       return
     }
     this.servedModel = model ?? this.servedModel
@@ -167,7 +164,8 @@ export class ClaudeContextFacts {
     }
     const contextUsage: AgentSessionContextUsage = {
       used: { kind: 'estimate', usage, capturedAt: observedAt },
-      ...(window ? { window } : {})
+      ...(window ? { window } : {}),
+      ...cache
     }
     const turnIdentity = this.turn.identity
     if (this.knownWindowTokens === null && this.asksMidTurn && !this.windowAsked) {
@@ -175,31 +173,28 @@ export class ClaudeContextFacts {
       this.windowAsked = true
       this.requestReport(turnIdentity)
     }
-    if (!turnIdentity) {
-      this.write(contextUsage, windowIfNoneHeld ?? undefined)
-      this.setLiveContextUsage(null)
-      return
+    if (turnIdentity) {
+      const decision = this.throttle.observe(
+        {
+          turnKey: agentJournalItemKey(turnIdentity),
+          usedTokens,
+          windowTokens: window?.tokens ?? windowIfNoneHeld?.tokens ?? this.knownWindowTokens,
+          at: observedAt,
+          payload: { identity: turnIdentity, contextUsage }
+        },
+        window !== undefined || windowIfNoneHeld !== null
+      )
+      if (decision === 'unchanged') {
+        return
+      }
+      if (decision === 'hold') {
+        this.usedCounts += 1
+        this.setLiveContextUsage(contextUsage)
+        return
+      }
     }
-    const decision = this.throttle.observe(
-      {
-        turnKey: agentJournalItemKey(turnIdentity),
-        usedTokens: contextTokensFromUsage(usage),
-        windowTokens: window?.tokens ?? windowIfNoneHeld?.tokens ?? this.knownWindowTokens,
-        at: observedAt,
-        payload: { identity: turnIdentity, contextUsage }
-      },
-      window !== undefined || windowIfNoneHeld !== null
-    )
-    if (decision === 'unchanged') {
-      return
-    }
-    if (decision === 'persist') {
-      this.write(contextUsage, windowIfNoneHeld ?? undefined, turnIdentity)
-      this.setLiveContextUsage(null)
-      return
-    }
-    this.usedCounts += 1
-    this.setLiveContextUsage(contextUsage)
+    this.write(contextUsage, windowIfNoneHeld ?? undefined, turnIdentity ?? undefined)
+    this.setLiveContextUsage(null)
   }
 
   takePendingForTurn(identity: AgentJournalItemIdentity): AgentSessionContextUsage | undefined {
@@ -304,10 +299,13 @@ export class ClaudeContextFacts {
   }
 
   private write(
-    contextUsage: AgentSessionContextUsage,
+    contextUsage: AgentSessionContextUsage | undefined,
     windowIfNoneHeld?: AgentSessionContextWindow,
     identity: ClaudeContextReportTarget = this.turn.identity
   ): void {
+    if (!contextUsage) {
+      return
+    }
     if (contextUsage.used) {
       this.usedCounts += 1
     }
@@ -324,7 +322,10 @@ export class ClaudeContextFacts {
     this.markActivity()
     this.lastResponse = null
     this.throttle.clear()
-    this.write({ used: { kind: 'unknown', capturedAt: observedAt } })
+    this.write({
+      used: { kind: 'unknown', capturedAt: observedAt },
+      promptCache: { kind: 'cold', capturedAt: observedAt }
+    })
     this.setLiveContextUsage(null)
     if (requestReport) {
       this.requestReport(this.turn.identity)
