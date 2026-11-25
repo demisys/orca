@@ -34,6 +34,7 @@ function pressCtrlK(key: string, markdownEditorFocused: boolean) {
     isRendererProcessGone: () => false,
     isShortcutRecorderFocused: () => false,
     isTerminalInputFocused: () => false,
+    isVimNormalModeFocused: () => false,
     notifySystemResume: () => {}
   }
   installMainWindowShortcutRouting({ focus, mainWindow, nativeSettings: null })
