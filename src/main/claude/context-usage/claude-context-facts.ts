@@ -4,7 +4,8 @@ import {
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextReport,
   type AgentSessionContextUsage,
-  type AgentSessionContextWindow
+  type AgentSessionContextWindow,
+  type AgentSessionPromptCache
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
 import { agentJournalItemKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -13,6 +14,7 @@ import {
   claudeContextResetKind,
   claudeContextWindowFromResult,
   claudeContextWindowHint,
+  claudePromptCacheTtlSeconds,
   claudeTokenUsage,
   type ClaudeContextReportListener,
   type ClaudeContextReportTarget,
@@ -57,6 +59,8 @@ export class ClaudeContextFacts {
     contextUsage: AgentSessionContextUsage
   }>((left, right) => sameAgentSessionContextUsageFacts(left.contextUsage, right.contextUsage))
   private readonly releaseFlush: (() => void) | undefined
+  /** Cache reads refresh at the TTL they were written with, which only writes reveal. */
+  private promptCacheTtlSeconds: number | null = null
   private readonly requestListeners = new Set<ClaudeContextReportListener>()
   private readonly activityListeners = new Set<() => void>()
 
@@ -139,6 +143,12 @@ export class ClaudeContextFacts {
     if (model) {
       this.mainModel = { ...this.mainModel, responseModel: model }
     }
+    const ttlSeconds = claudePromptCacheTtlSeconds(response?.usage, this.promptCacheTtlSeconds)
+    this.promptCacheTtlSeconds = ttlSeconds ?? this.promptCacheTtlSeconds
+    const cache: { promptCache?: AgentSessionPromptCache } =
+      ttlSeconds === null
+        ? {}
+        : { promptCache: { kind: 'warm', ttlSeconds, refreshedAt: observedAt } }
     const hint: AgentSessionContextWindow | null =
       this.windowHint === null ? null : { tokens: this.windowHint, capturedAt: observedAt }
     let window: AgentSessionContextWindow | undefined
@@ -146,6 +156,7 @@ export class ClaudeContextFacts {
       // After a model change, only a configured hint can serve estimates before the report.
       if (!hint) {
         this.usedCounts += 1
+        this.writeCache(cache)
         return
       }
       window = hint
@@ -153,6 +164,7 @@ export class ClaudeContextFacts {
     } else if (model && this.servedModel !== null && model !== this.servedModel) {
       // Plan approval can switch models mid-turn without a new init.
       this.modelMayHaveChanged(observedAt)
+      this.writeCache(cache)
       return
     }
     this.servedModel = model ?? this.servedModel
@@ -167,7 +179,8 @@ export class ClaudeContextFacts {
     }
     const contextUsage: AgentSessionContextUsage = {
       used: { kind: 'estimate', usage, capturedAt: observedAt },
-      ...(window ? { window } : {})
+      ...(window ? { window } : {}),
+      ...cache
     }
     const turnIdentity = this.turn.identity
     if (this.knownWindowTokens === null && this.asksMidTurn && !this.windowAsked) {
@@ -320,11 +333,20 @@ export class ClaudeContextFacts {
     )
   }
 
+  private writeCache(cache: { promptCache?: AgentSessionPromptCache }): void {
+    if (cache.promptCache) {
+      this.write(cache)
+    }
+  }
+
   private forget(observedAt: number, requestReport: boolean): void {
     this.markActivity()
     this.lastResponse = null
     this.throttle.clear()
-    this.write({ used: { kind: 'unknown', capturedAt: observedAt } })
+    this.write({
+      used: { kind: 'unknown', capturedAt: observedAt },
+      promptCache: { kind: 'cold', capturedAt: observedAt }
+    })
     this.setLiveContextUsage(null)
     if (requestReport) {
       this.requestReport(this.turn.identity)
