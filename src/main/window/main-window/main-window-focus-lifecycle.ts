@@ -13,6 +13,7 @@ import { registerRendererDocumentNavigation } from '../security/renderer-documen
 import { createLazyRendererRecoveryReloadWatchdog } from '../renderer-recovery/lazy-renderer-recovery-reload-watchdog'
 import { createRendererLaunchFailureBackoff } from '../renderer-recovery/renderer-launch-failure-backoff'
 import { trackRendererLivenessAtDeath } from '../renderer-recovery/renderer-liveness-at-death'
+import { mirrorRendererFocusFlag } from './renderer-focus-flag-mirror'
 
 export type MainWindowFocusLifecycle = {
   dispose: () => void
@@ -22,6 +23,7 @@ export type MainWindowFocusLifecycle = {
   isRendererProcessGone: () => boolean
   isShortcutRecorderFocused: () => boolean
   isTerminalInputFocused: () => boolean
+  isVimNormalModeFocused: () => boolean
   /** Relays powerMonitor 'resume' so a suspend-frozen recovery-reload timer does not fire against an unbudgeted load. */
   notifySystemResume: () => void
 }
@@ -42,7 +44,6 @@ export function installMainWindowFocusLifecycle(args: {
   // Terminal-input focus selects keybinding context; panel focus is the broader routing owner.
   let floatingTerminalInputFocused = false
   let floatingPanelFocused = false
-  let shortcutRecorderFocused = false
 
   const markdownFocusChannel = 'ui:setMarkdownEditorFocused'
   // Check sender and strict boolean so guests/malformed payloads cannot disable sidebar shortcuts.
@@ -75,15 +76,16 @@ export function installMainWindowFocusLifecycle(args: {
     floatingPanelFocused = payload.panelFocused === true || terminal
   }
   ipcMain.on(floatingFocusChannel, onFloatingFocus)
-  const shortcutRecorderFocusChannel = 'ui:setShortcutRecorderFocused'
   // Shortcut recording must receive the keys before main consumes their existing bindings.
-  const onShortcutRecorderFocused = (event: Electron.IpcMainEvent, focused: unknown): void => {
-    if (event.sender !== rendererWebContents) {
-      return
-    }
-    shortcutRecorderFocused = focused === true
-  }
-  ipcMain.on(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
+  const shortcutRecorderFocus = mirrorRendererFocusFlag(
+    'ui:setShortcutRecorderFocused',
+    rendererWebContents
+  )
+  // Vim normal mode owns its Ctrl chords on Linux/Windows; routing lets them reach the renderer.
+  const vimNormalModeFocus = mirrorRendererFocusFlag(
+    'ui:setVimNormalModeFocused',
+    rendererWebContents
+  )
 
   const editableContextMenu = installLazyEditableContextMenu(mainWindow, rendererWebContents)
 
@@ -94,7 +96,8 @@ export function installMainWindowFocusLifecycle(args: {
     terminalInputFocused = false
     floatingTerminalInputFocused = false
     floatingPanelFocused = false
-    shortcutRecorderFocused = false
+    shortcutRecorderFocus.reset()
+    vimNormalModeFocus.reset()
   }
   let rendererProcessGone = false
   registerRendererDocumentNavigation(rendererWebContents, () => {
@@ -251,7 +254,8 @@ export function installMainWindowFocusLifecycle(args: {
     ipcMain.removeListener(markdownFocusChannel, onMarkdownEditorFocused)
     ipcMain.removeListener(terminalInputFocusChannel, onTerminalInputFocused)
     ipcMain.removeListener(floatingFocusChannel, onFloatingFocus)
-    ipcMain.removeListener(shortcutRecorderFocusChannel, onShortcutRecorderFocused)
+    shortcutRecorderFocus.dispose()
+    vimNormalModeFocus.dispose()
   }
   return {
     dispose,
@@ -259,8 +263,9 @@ export function installMainWindowFocusLifecycle(args: {
     isFloatingTerminalInputFocused: () => floatingTerminalInputFocused,
     isMarkdownEditorFocused: () => markdownEditorFocused,
     isRendererProcessGone: () => rendererProcessGone,
-    isShortcutRecorderFocused: () => shortcutRecorderFocused,
+    isShortcutRecorderFocused: shortcutRecorderFocus.get,
     isTerminalInputFocused: () => terminalInputFocused,
+    isVimNormalModeFocused: vimNormalModeFocus.get,
     notifySystemResume: recoveryReloadWatchdog.notifySystemResume
   }
 }
