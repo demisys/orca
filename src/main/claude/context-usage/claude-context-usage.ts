@@ -1,4 +1,5 @@
 import {
+  contextTokensFromUsage,
   MAX_CONTEXT_CATEGORIES,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
@@ -7,6 +8,8 @@ import {
   type AgentSessionTokenUsage
 } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { AgentJournalItemIdentity } from '../../../shared/agent-session/journal/agent-session-journal-identity'
+import { claudeRecord, claudeText } from '../structured/journal/claude-structured-item-translation'
+import { isRootClaudeFrame } from '../structured/turns/claude-turn-opening'
 import type { ClaudeStreamJsonConnection } from '../claude-stream-json-connection'
 import type { ClaudeJournalTranslator } from '../structured/journal/claude-journal-translator-contract'
 import { baseModelId } from '../../../shared/agent-session/options/model-catalog/model-id-label'
@@ -51,6 +54,52 @@ export function claudeTokenUsage(value: unknown): AgentSessionTokenUsage | null 
     usage.cacheReadInputTokens +
     usage.outputTokens
   return total > 0 ? usage : null
+}
+
+const ONE_HOUR_CACHE_SECONDS = 3_600
+/** The API's default prompt-cache TTL. */
+const DEFAULT_CACHE_SECONDS = 300
+
+/** TTL the response wrote, else the one its cache reads refreshed; null when it touched no cache. */
+export function claudePromptCacheTtlSeconds(
+  value: unknown,
+  previousTtlSeconds: number | null
+): number | null {
+  if (!isRecord(value)) {
+    return null
+  }
+  const creation = isRecord(value.cache_creation) ? value.cache_creation : {}
+  if (positiveCount(creation.ephemeral_1h_input_tokens) > 0) {
+    return ONE_HOUR_CACHE_SECONDS
+  }
+  if (positiveCount(value.cache_creation_input_tokens) > 0) {
+    return DEFAULT_CACHE_SECONDS
+  }
+  return positiveCount(value.cache_read_input_tokens) > 0 ? previousTtlSeconds : null
+}
+
+export function claudeAssistantUsage(
+  message: Record<string, unknown>,
+  observedAt: number,
+  previousTtlSeconds: number | null
+) {
+  if (message.type !== 'assistant' || !isRootClaudeFrame(message)) {
+    return null
+  }
+  const response = claudeRecord(message.message)
+  const usage = claudeTokenUsage(response?.usage)
+  const usedTokens = usage ? contextTokensFromUsage(usage) : 0
+  if (!usage || usedTokens === 0) {
+    return null
+  }
+  const named = claudeText(response?.model)
+  const model = named && named.length <= MAX_CONTEXT_MODEL_ID_CHARS ? named : null
+  const ttlSeconds = claudePromptCacheTtlSeconds(response?.usage, previousTtlSeconds)
+  const cache =
+    ttlSeconds === null
+      ? undefined
+      : { promptCache: { kind: 'warm' as const, ttlSeconds, refreshedAt: observedAt } }
+  return { model, usage, usedTokens, cache }
 }
 
 function modelId(value: unknown): string | null {
