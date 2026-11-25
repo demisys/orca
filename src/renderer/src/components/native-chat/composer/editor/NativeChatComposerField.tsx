@@ -1,16 +1,13 @@
 import { NativeChatPromptEditor } from './NativeChatPromptEditor'
 import { notifyNativeChatComposerState } from '../focus/native-chat-composer-mount'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
-import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
-import {
-  NativeChatComposePanel,
-  nativeChatComposeTarget,
-  type NativeChatComposeTarget
-} from '../compose-panel/NativeChatComposePanel'
+import { NativeChatComposePanel } from '../compose-panel/NativeChatComposePanel'
+import { useNativeChatComposeControls } from '../compose-panel/use-native-chat-compose-controls'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
@@ -221,7 +218,10 @@ export function NativeChatComposerField({
 
   // Stable so the memoized option pickers keep their identity.
   const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
-  const [composeTarget, setComposeTarget] = useState<NativeChatComposeTarget | null>(null)
+  const { composeTarget, toggleCompose, closeCompose } = useNativeChatComposeControls(
+    draftScopeKey,
+    textareaRef
+  )
   // A launch prompt sits in a popover, so it takes the app's surface instead of the chat's.
   const launch = launchPrompt !== undefined
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
@@ -265,8 +265,11 @@ export function NativeChatComposerField({
             className="mb-1.5"
           />
           <NativeChatComposePanel
+            key={draftScopeKey}
             target={composeTarget}
-            onClose={() => setComposeTarget(null)}
+            scopeKey={draftScopeKey}
+            insertDisabled={disabled}
+            onClose={closeCompose}
             inputRef={textareaRef}
           />
           {joinedCard}
@@ -396,14 +399,7 @@ export function NativeChatComposerField({
                 isDictating={isDictating}
                 isDictationHoldMode={isDictationHoldMode}
                 onAttach={attach}
-                onCompose={
-                  editSession || disabled
-                    ? undefined
-                    : () =>
-                        setComposeTarget(
-                          composeTarget ? null : nativeChatComposeTarget(textareaRef.current)
-                        )
-                }
+                onCompose={editSession || disabled ? undefined : toggleCompose}
                 onDictationToggle={dictationToggle}
                 onDictationHoldStart={dictationHoldStart}
                 onDictationHoldEnd={dictationHoldEnd}
