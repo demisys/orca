@@ -4,6 +4,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { resolveWorktreeOperationRouteResult } from '@/lib/workspace/ownership/worktree-operation-route'
 import { useAppStore } from '@/store/index'
+import { firstTabBarTerminal } from '../../../../../../shared/workspace-layout/chat-dock-terminal'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
@@ -120,7 +121,7 @@ function flushPendingHookCommandDeliveries(): void {
         continue
       }
     }
-    const firstTerminalTabId = state.tabsByWorktree[worktreeId]?.[0]?.id
+    const firstTerminalTabId = firstTabBarTerminal(state.tabsByWorktree[worktreeId])?.id
     if (!firstTerminalTabId) {
       continue
     }
