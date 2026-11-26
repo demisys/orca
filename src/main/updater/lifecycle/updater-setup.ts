@@ -37,6 +37,7 @@ import type {
   UpdateInstallTrigger
 } from './updater-state'
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
+import { isUpdaterAvailable } from '../updater-availability'
 
 export type UpdaterSetupOptions = {
   getMainWindow?: () => BrowserWindow | null
@@ -194,7 +195,7 @@ export class UpdaterSetup extends UpdaterDownloadInstall {
       })
     }
 
-    if (!app.isPackaged) {
+    if (!isUpdaterAvailable()) {
       return
     }
 
