@@ -151,6 +151,9 @@ export function placeNewTab(
   replacingTabId?: string
 ): WorkspaceLayout {
   const tabs = [...workspace.tabs, tab]
+  if (tab.kind === 'terminal' && tab.terminal.chatDock) {
+    return { ...workspace, tabs }
+  }
   const anchorGroup = placement.afterTabId
     ? workspace.groups.find((group) => group.tabOrder.includes(placement.afterTabId!))
     : undefined

@@ -36,7 +36,7 @@ type LayoutTabFields = {
 
 export type LayoutTerminalCreation = Pick<
   TerminalTab,
-  'defaultTitle' | 'shellOverride' | 'forceHostRuntime' | 'startupCwd' | 'launchAgent'
+  'defaultTitle' | 'shellOverride' | 'forceHostRuntime' | 'startupCwd' | 'launchAgent' | 'chatDock'
 >
 
 export type LayoutTerminalTab = LayoutTabFields & {
@@ -142,5 +142,18 @@ export function paneKeyOf(terminalTabId: string, leafId: string): string {
 
 export function tabsInOrder(workspace: WorkspaceLayout): LayoutTab[] {
   const byId = new Map(workspace.tabs.map((tab) => [tab.id, tab]))
-  return workspace.groups.flatMap((group) => group.tabOrder.flatMap((id) => byId.get(id) ?? []))
+  const ordered = workspace.groups.flatMap((group) =>
+    group.tabOrder.flatMap((id) => byId.get(id) ?? [])
+  )
+  if (ordered.length === workspace.tabs.length) {
+    return ordered
+  }
+  // A dock has a pane and a binding, but no place in a tab group.
+  const grouped = new Set(ordered)
+  for (const tab of workspace.tabs) {
+    if (tab.kind === 'terminal' && tab.terminal.chatDock && !grouped.has(tab)) {
+      ordered.push(tab)
+    }
+  }
+  return ordered
 }

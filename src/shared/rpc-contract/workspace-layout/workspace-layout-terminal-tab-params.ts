@@ -21,6 +21,7 @@ export const NewGroupSplit = lazyZodSchema(() =>
 const TerminalCreation = lazyZodSchema(() =>
   z.object({
     defaultTitle: z.string().min(1).optional(),
+    chatDock: z.object({ ownerTabId: z.string().min(1) }).optional(),
     shellOverride: z.string().min(1).optional(),
     startupCwd: z.string().min(1).optional(),
     forceHostRuntime: z.literal(true).optional(),

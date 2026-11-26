@@ -62,6 +62,7 @@ export function withMainTerminalFacts(tab: TerminalTab): TerminalTab {
 export function terminalCreationFields(tab: TerminalTab) {
   return {
     defaultTitle: tab.defaultTitle ?? tab.title,
+    ...(tab.chatDock ? { chatDock: tab.chatDock } : {}),
     ...mainFirstTerminalCreationFields(tab)
   }
 }

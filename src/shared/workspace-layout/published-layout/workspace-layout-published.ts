@@ -70,7 +70,7 @@ export type PublishedTerminal = {
   defaultTitle?: string
 } & Pick<
   LayoutTerminalCreation,
-  'shellOverride' | 'forceHostRuntime' | 'startupCwd' | 'launchAgent'
+  'shellOverride' | 'forceHostRuntime' | 'startupCwd' | 'launchAgent' | 'chatDock'
 >
 
 export type PublishedTab = {
@@ -206,7 +206,8 @@ function publishTab(
         'shellOverride',
         'forceHostRuntime',
         'startupCwd',
-        'launchAgent'
+        'launchAgent',
+        'chatDock'
       ])
     }
   }

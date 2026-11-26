@@ -67,7 +67,7 @@ function checkWorkspace(
   }
   for (const tab of workspace.tabs) {
     const owners = groupsByTab.get(tab.id) ?? []
-    if (owners.length === 0) {
+    if (owners.length === 0 && !(tab.kind === 'terminal' && tab.terminal.chatDock)) {
       breach('tab_without_group', [tab.id], `tab ${tab.id} (${tab.kind}) is in no group`)
     } else if (owners.length > 1) {
       breach(

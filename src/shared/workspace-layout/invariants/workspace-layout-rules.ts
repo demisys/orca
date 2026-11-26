@@ -209,7 +209,7 @@ function checkTabBar({ hostId, session }: WorkspaceLayoutPartition): WorkspaceLa
     ...Object.keys(session.tabGroups ?? {})
   ])
   return [...worktreeIds].flatMap((worktreeId) => {
-    const rows = session.tabsByWorktree?.[worktreeId] ?? []
+    const rows = (session.tabsByWorktree?.[worktreeId] ?? []).filter((tab) => !tab.chatDock)
     // Headless runtimes may save rows alone; report once per workspace rather than once per tab.
     if (!session.unifiedTabs?.[worktreeId] && !session.tabGroups?.[worktreeId] && rows.length) {
       const violation: WorkspaceLayoutViolation = {
@@ -224,7 +224,7 @@ function checkTabBar({ hostId, session }: WorkspaceLayoutPartition): WorkspaceLa
     return checkGroups(
       hostId,
       worktreeId,
-      (session.tabsByWorktree?.[worktreeId] ?? []).map((tab) => tab.id),
+      rows.map((tab) => tab.id),
       session.unifiedTabs?.[worktreeId],
       session.tabGroups?.[worktreeId]
     )

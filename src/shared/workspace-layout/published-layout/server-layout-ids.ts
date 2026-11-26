@@ -232,7 +232,8 @@ function desktopTab(
   host: ExecutionHostId,
   environmentId: string,
   awaitsHandle: AwaitsServerPaneHandle,
-  resolveEditorEntityId: (entityId: string) => string
+  resolveEditorEntityId: (entityId: string) => string,
+  resolveDockOwnerId: (id: string) => string
 ): PublishedTab {
   const terminal = tabIdRule(tab.kind) === 'terminal'
   return {
@@ -259,6 +260,9 @@ function desktopTab(
       ? {
           terminal: {
             ...tab.terminal,
+            ...(tab.terminal.chatDock
+              ? { chatDock: { ownerTabId: resolveDockOwnerId(tab.terminal.chatDock.ownerTabId) } }
+              : {}),
             panes: tab.terminal.panes.map((pane) =>
               desktopPane(pane, tab.entityId, environmentId, awaitsHandle)
             )
@@ -285,12 +289,16 @@ export function serverLayoutForDesktop(
     const entityId = terminalEntityByTabId.get(id)
     return entityId === undefined ? id : toWebTerminalSurfaceTabId(entityId)
   }
+  // A chat dock can name either the tab or its terminal entity; groups only name tabs.
+  const terminalEntityIds = new Set(terminalEntityByTabId.values())
+  const dockOwnerId = (id: string) =>
+    terminalEntityIds.has(id) ? toWebTerminalSurfaceTabId(id) : tabId(id)
   const resolveEditorEntityId = createDesktopEditorEntityIdResolver(known, environmentId)
   return {
     ...known,
     groups: known.groups.map((group) => ({ ...group, tabIds: group.tabIds.map(tabId) })),
     tabs: known.tabs.map((tab) =>
-      desktopTab(tab, known, host, environmentId, awaitsHandle, resolveEditorEntityId)
+      desktopTab(tab, known, host, environmentId, awaitsHandle, resolveEditorEntityId, dockOwnerId)
     ),
     editorFiles: known.editorFiles.map((file) => desktopEditorFile(file, environmentId)),
     browserTabs: known.browserTabs

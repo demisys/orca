@@ -148,6 +148,26 @@ async function localWorkspaceWithTabs(tabIds: readonly string[]) {
   main = await drawTabsFromMain(store)
 }
 
+it('keeps a chat shell on the same pane in main and the window, outside the tab bar', async () => {
+  await localWorkspaceWithTabs(['chat'])
+  const dock = store.getState().createChatDockTerminal(WT, 'chat')
+  const root = store.getState().terminalLayoutsByTabId[dock.id]!.root
+  await main!.settle()
+
+  const workspace = layoutApplyTestTransport.mainModel!.workspaces[WT]!
+  expect(workspace.tabs.find((tab) => tab.id === dock.id)).toMatchObject({
+    terminal: { chatDock: { ownerTabId: 'chat' } },
+    panes: { root }
+  })
+  expect(workspace.groups.flatMap((group) => group.tabOrder)).toEqual(['chat'])
+  const state = store.getState()
+  expect(state.tabsByWorktree[WT]?.find((tab) => tab.id === dock.id)?.chatDock).toEqual({
+    ownerTabId: 'chat'
+  })
+  expect(state.terminalLayoutsByTabId[dock.id]?.root).toEqual(root)
+  expect(state.unifiedTabsByWorktree[WT]?.map((tab) => tab.id)).toEqual(['chat'])
+})
+
 describe('anchored terminal tab creation', () => {
   it('draws a new tab next to its anchor on the first render and sends afterTabId without moveTab', async () => {
     await localWorkspaceWithTabs(['t1', 't2', 't3'])
