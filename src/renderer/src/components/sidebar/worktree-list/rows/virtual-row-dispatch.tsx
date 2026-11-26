@@ -353,6 +353,7 @@ export function renderWorktreeVirtualRows(
 ): React.JSX.Element {
   return (
     <>
+      {ctx.header.projectHighlight?.bands}
       {renderActiveFamilyBackdrops(ctx, virtualItems)}
       {virtualItems.map((vItem) => {
         const row = ctx.renderRows[vItem.index]
