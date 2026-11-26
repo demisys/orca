@@ -39,7 +39,7 @@ import { useRepoHeaderProjectActions } from './use-repo-header-project-actions'
 import { renderWorktreeVirtualRows } from '../rows/virtual-row-dispatch'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
-import { useProjectHighlightBands } from './project-highlight-band-layer'
+import { useProjectHighlight } from './project-highlight-band-layer'
 
 const EMPTY_HOST_OPTIONS: NonNullable<VirtualizedWorktreeViewportProps['hostOptions']> = []
 
@@ -217,7 +217,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     virtualization.virtualizer.range,
     virtualization.activeStickyRef.current.groupIndex
   )
-  const bandLayer = useProjectHighlightBands(renderRows, groupBy, firstHeaderIndex, virtualization)
+  const highlight = useProjectHighlight(renderRows, groupBy, firstHeaderIndex, virtualization)
 
   const { toggleGroupWithScrollAnchor, getLineageToggleHandler } = useGroupToggleWithScrollAnchor({
     scrollRef,
@@ -349,6 +349,7 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
     nativeDrag,
     headerDrag,
     projectHeaderHostContexts,
+    projectHighlight: highlight,
     getCachedFolderWorkspacePathStatus,
     getLineageToggleHandler,
     toggleGroupWithScrollAnchor,
@@ -395,7 +396,6 @@ export const VirtualizedWorktreeViewport = React.memo(function VirtualizedWorktr
           className="relative w-full"
           style={{ height: `${virtualization.virtualizer.getTotalSize()}px` }}
         >
-          {bandLayer}
           {renderWorktreeSidebarDropIndicators({
             headerDrag,
             worktreeDragState: runtime.worktreeDragState
