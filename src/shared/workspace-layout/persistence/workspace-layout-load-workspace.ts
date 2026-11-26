@@ -95,6 +95,10 @@ function loadTabs(args: WorkspaceReadArgs): {
     tabIds.add(tab.id)
     tabs.push(tab)
     args.facts.terminalRows[row.id] = readStoredTerminalRowFacts(row, entry)
+    // A chat-docked shell has no tab-bar place; its chat portals it in.
+    if (row.chatDock) {
+      return
+    }
     candidates.push({
       id: tab.id,
       groupId: entry?.groupId,
