@@ -2,10 +2,8 @@ import type { prepareWebSessionTabsSnapshotBrowser } from './apply-preparation-b
 import { buildTerminalUnifiedTab } from '../tab-projection/tab-builders'
 import { isAgentSessionTab } from '../tab-projection/terminal-surfaces'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import {
-  firstTabBarTerminal,
-  isAttachedChatDock
-} from '../../../../../shared/workspace-layout/chat-dock-terminal'
+import { firstTabBarTerminal } from '../../../../../shared/workspace-layout/chat-dock-terminal'
+import { tabBarMirroredTerminals } from './apply-preparation-tab-bar-terminals'
 import {
   resolveWebSessionSiblingVisibleTabId,
   resolveWebSessionVisibleTabId
@@ -55,13 +53,11 @@ export function prepareWebSessionTabsSnapshotUnified(
   const mirroredBrowserUnifiedTabs = mirroredBrowserTabs.map((entry) => entry.unifiedTab)
   const mirroredEditorUnifiedTabs = mirroredEditorTabs.map((entry) => entry.unifiedTab)
   const mirroredAgentUnifiedTabs = mirroredAgentTabs.map((entry) => entry.unifiedTab)
-  // A docked shell portals into its chat, so it gets no tab-bar entry while that chat is open.
-  const chatDockOwners = [...retainedUnifiedTabs, ...mirroredAgentUnifiedTabs]
-  const tabBarTerminalTabs = mirroredTerminalTabs.filter(
-    (entry) => !isAttachedChatDock(entry.tab, chatDockOwners)
-  )
-  const tabBarTerminalIds = new Set(tabBarTerminalTabs.map((entry) => entry.tab.id))
-  const mirroredTerminalUnifiedTabs = tabBarTerminalTabs.map((entry) =>
+  const tabBar = tabBarMirroredTerminals(mirroredTerminalTabs, [
+    ...retainedUnifiedTabs,
+    ...mirroredAgentUnifiedTabs
+  ])
+  const mirroredTerminalUnifiedTabs = tabBar.entries.map((entry) =>
     buildTerminalUnifiedTab(
       entry.tab,
       hostGroupIdByTabId.get(entry.hostTabId) ?? targetGroupId,
@@ -92,13 +88,11 @@ export function prepareWebSessionTabsSnapshotUnified(
     terminalSurfaceTabs.find((tab) => tab.id === activeHostTerminalId)?.parentTabId ??
     terminalSurfaceTabs.find((tab) => tab.isActive)?.parentTabId ??
     null
-  const activeHostTerminalLocalId = activeHostTerminalId
-    ? toWebTerminalSurfaceTabId(activeHostTerminalParentId ?? activeHostTerminalId)
-    : null
-  const activeMirroredTerminalId =
-    activeHostTerminalLocalId && tabBarTerminalIds.has(activeHostTerminalLocalId)
-      ? activeHostTerminalLocalId
+  const activeMirroredTerminalId = tabBar.shown(
+    activeHostTerminalId
+      ? toWebTerminalSurfaceTabId(activeHostTerminalParentId ?? activeHostTerminalId)
       : null
+  )
   const activeHostBrowser =
     readyBrowserTabs.find((tab) => tab.id === snapshot.activeTabId) ??
     readyBrowserTabs.find((tab) => tab.isActive) ??
@@ -153,16 +147,12 @@ export function prepareWebSessionTabsSnapshotUnified(
       ? state.activeTabIdByWorktree[worktreeId]
       : null
   // Why: caller intent targets the requested tab even when an older host leaves its own active tab unchanged.
-  const intentTerminalId =
-    honorSnapshotActiveFocus && navigationIntentTab?.type === 'terminal'
-      ? intentMirroredTerminalId
-      : null
+  const intentTerminalId = honorSnapshotActiveFocus ? tabBar.shown(intentMirroredTerminalId) : null
   const nextActiveTerminalId =
     intentTerminalId ??
     currentActiveTerminalStillExists ??
-    (snapshot.activeTabType === 'terminal'
-      ? (activeMirroredTerminalId ?? tabBarTerminalTabs[0]?.tab.id)
-      : tabBarTerminalTabs[0]?.tab.id) ??
+    (snapshot.activeTabType === 'terminal' ? activeMirroredTerminalId : null) ??
+    tabBar.firstId ??
     // Another runtime's terminals can outlive this frame's own (#31983).
     firstTabBarTerminal(nextTerminalTabs ?? undefined)?.id ??
     null

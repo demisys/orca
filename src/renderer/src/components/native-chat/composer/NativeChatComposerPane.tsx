@@ -414,7 +414,6 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
             sessionOptionsPickerRequest={structuredTransport?.optionPickerRequest ?? null}
             harnessSwitch={structuredTransport?.harnessSwitch ?? null}
             {...{ agent, launchPrompt, workspaceFooter }}
-            chatTabId={terminalTabId}
             {...fieldOverrides}
           />
         </NativeChatComposerRoomProvider>
