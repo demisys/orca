@@ -12,13 +12,8 @@ import {
   type NativeChatComposeTarget
 } from '../compose-panel/NativeChatComposePanel'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
-import { isChatDockTerminalElement } from '../terminal-panel/chat-dock-terminal-portal'
-import {
-  NativeChatTerminalPanel,
-  setNativeChatTerminalPanelOpen,
-  useNativeChatTerminalDock,
-  useNativeChatTerminalPanelOpen
-} from '../terminal-panel/NativeChatTerminalPanel'
+import { NativeChatTerminalPanel } from '../terminal-panel/NativeChatTerminalPanel'
+import { useNativeChatTerminalDockControls } from '../terminal-panel/use-native-chat-terminal-dock-controls'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
 
 import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-draft-unsaved'
@@ -215,28 +210,8 @@ export function NativeChatComposerField({
   const launch = launchPrompt !== undefined
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
-  const terminalDock = useNativeChatTerminalDock(editSession || launch ? undefined : chatTabId)
-  const terminalOpen = useNativeChatTerminalPanelOpen(terminalDock?.ownerTabId)
-  const toggleTerminal = useLatestHandler(() => {
-    if (terminalDock) {
-      setNativeChatTerminalPanelOpen(terminalDock.ownerTabId, !terminalOpen)
-      if (terminalOpen) {
-        textareaRef.current?.focus()
-      }
-    }
-  })
-  const closeTerminal = useLatestHandler(() => {
-    if (!terminalDock) {
-      return
-    }
-    // The shell is about to move out of view; keep typing landing in the chat, not on <body>.
-    const active = document.activeElement
-    const focusComposer = !active || active === document.body || isChatDockTerminalElement(active)
-    setNativeChatTerminalPanelOpen(terminalDock.ownerTabId, false)
-    if (focusComposer) {
-      textareaRef.current?.focus()
-    }
-  })
+  const { terminalDock, terminalOpen, toggleTerminal, closeTerminal } =
+    useNativeChatTerminalDockControls(docked ? chatTabId : undefined, textareaRef)
   const card = useRef<HTMLDivElement>(null)
 
   return (
