@@ -15,6 +15,7 @@ import { pasteTextIntoTextControl } from '@/lib/text-input/paste/text-control-pa
 import { TEXT_CONTROL_PASTE_MAX_BYTES } from '@/lib/text-input/paste/text-control-paste-model'
 import type { NativeChatComposerHandle } from '../composer/native-chat-composer-types'
 import { pasteNativeChatPlainTextOnMacChord } from './native-chat-plain-text-paste-chord'
+import { findChatDockTerminalHost } from '../composer/terminal-panel/chat-dock-terminal-portal'
 
 type NativeChatPasteBridgeRefs = {
   rootRef: RefObject<HTMLDivElement | null>
@@ -80,7 +81,8 @@ export function useNativeChatPasteBridge({
       return
     }
     const onPaste = (event: ClipboardEvent): void => {
-      if (event.defaultPrevented) {
+      // A docked shell's terminal pane takes its own paste.
+      if (event.defaultPrevented || findChatDockTerminalHost(event.target)) {
         return
       }
       if (isEditableTarget(event.target)) {
@@ -146,7 +148,8 @@ export function useNativeChatPasteBridge({
       if (
         !(activeElement instanceof Element) ||
         !root.contains(activeElement) ||
-        activeElement instanceof HTMLIFrameElement
+        activeElement instanceof HTMLIFrameElement ||
+        findChatDockTerminalHost(activeElement)
       ) {
         return
       }
