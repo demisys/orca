@@ -6,17 +6,9 @@ import { flushSync } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { NativeChatComposerMenus } from '../pickers/NativeChatComposerMenus'
 import { NativeChatComposerActions } from '../controls/NativeChatComposerActions'
-import { NativeChatComposePanel } from '../compose-panel/NativeChatComposePanel'
-import { useNativeChatComposeControls } from '../compose-panel/use-native-chat-compose-controls'
 import { NativeChatComposerNotices } from '../controls/NativeChatComposerNotices'
 import { NativeChatReplyStrip } from '../reply/NativeChatReplyStrip'
-import { isChatDockTerminalElement } from '../terminal-panel/chat-dock-terminal-portal'
-import {
-  NativeChatTerminalPanel,
-  setNativeChatTerminalPanelOpen,
-  useNativeChatTerminalDock,
-  useNativeChatTerminalPanelOpen
-} from '../terminal-panel/NativeChatTerminalPanel'
+import { useNativeChatComposerDrawers } from './use-native-chat-composer-drawers'
 import { NativeChatImageAttachmentPreview } from '../../attachments/chips/NativeChatImageAttachmentPreview'
 
 import { useNativeChatComposerDraftUnsaved } from '../../drafts/use-native-chat-draft-unsaved'
@@ -98,7 +90,6 @@ export function NativeChatComposerField({
   agent,
   launchPrompt,
   workspaceFooter,
-  chatTabId,
   sideChat
 }: NativeChatComposerFieldProps): React.JSX.Element {
   const t = useTranslate()
@@ -226,35 +217,16 @@ export function NativeChatComposerField({
 
   // Stable so the memoized option pickers keep their identity.
   const focusComposer = useCallback(() => textareaRef.current?.focus(), [textareaRef])
-  const { composeTarget, toggleCompose, closeCompose } = useNativeChatComposeControls(
-    draftScopeKey,
-    textareaRef
-  )
   // A launch prompt sits in a popover, so it takes the app's surface instead of the chat's.
   const launch = launchPrompt !== undefined
   // A queued-message edit sits inside its queue row, so it skips the dock's strip, gutter and column.
   const docked = !launch && !editSession
-  const terminalDock = useNativeChatTerminalDock(editSession || launch ? undefined : chatTabId)
-  const terminalOpen = useNativeChatTerminalPanelOpen(terminalDock?.ownerTabId)
-  const toggleTerminal = useLatestHandler(() => {
-    if (terminalDock) {
-      setNativeChatTerminalPanelOpen(terminalDock.ownerTabId, !terminalOpen)
-      if (terminalOpen) {
-        textareaRef.current?.focus()
-      }
-    }
-  })
-  const closeTerminal = useLatestHandler(() => {
-    if (!terminalDock) {
-      return
-    }
-    // The shell is about to move out of view; keep typing landing in the chat, not on <body>.
-    const active = document.activeElement
-    const focusComposer = !active || active === document.body || isChatDockTerminalElement(active)
-    setNativeChatTerminalPanelOpen(terminalDock.ownerTabId, false)
-    if (focusComposer) {
-      textareaRef.current?.focus()
-    }
+  const drawers = useNativeChatComposerDrawers({
+    draftScopeKey,
+    inputRef: textareaRef,
+    dockTabId: docked ? positionTarget : undefined,
+    disabled,
+    canCompose: !editSession && !disabled
   })
   const card = useRef<HTMLDivElement>(null)
   const joined = useNativeChatDockJoinedCard('composer')
@@ -294,21 +266,7 @@ export function NativeChatComposerField({
             )}
             className="mb-1.5"
           />
-          {terminalDock && terminalOpen ? (
-            <NativeChatTerminalPanel
-              key={terminalDock.ownerTabId}
-              dock={terminalDock}
-              onClose={closeTerminal}
-            />
-          ) : null}
-          <NativeChatComposePanel
-            key={draftScopeKey}
-            target={composeTarget}
-            scopeKey={draftScopeKey}
-            insertDisabled={disabled}
-            onClose={closeCompose}
-            inputRef={textareaRef}
-          />
+          {drawers.panels}
           {joinedCard}
           <div
             ref={card}
@@ -436,9 +394,7 @@ export function NativeChatComposerField({
                 isDictating={isDictating}
                 isDictationHoldMode={isDictationHoldMode}
                 onAttach={attach}
-                onCompose={editSession || disabled ? undefined : toggleCompose}
-                terminalOpen={terminalOpen}
-                onToggleTerminal={terminalDock ? toggleTerminal : undefined}
+                {...drawers.actions}
                 onDictationToggle={dictationToggle}
                 onDictationHoldStart={dictationHoldStart}
                 onDictationHoldEnd={dictationHoldEnd}

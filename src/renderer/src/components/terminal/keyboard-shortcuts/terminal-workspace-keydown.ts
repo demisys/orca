@@ -18,7 +18,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import { getKeybindingContext } from '../workbench/terminal-workspace-model'
 import { isAgentTerminalPreviewTarget } from '../../dashboard/terminal-preview/agent-terminal-preview-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
-import { isChatDockTerminalElement } from '../../native-chat/composer/terminal-panel/chat-dock-terminal-portal'
+import { findChatDockTerminalHost } from '../../native-chat/composer/terminal-panel/chat-dock-terminal-portal'
 import { resolveTerminalAgentTabShortcut } from './terminal-agent-tab-shortcut'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import {
@@ -196,7 +196,7 @@ export function handleTerminalWorkspaceKeyDown(
   }
   if (!event.repeat && matchTabShortcut('tab.close')) {
     // The active tab is the chat; the docked shell's own pane handler closes just the shell.
-    if (previewOwnsClose || floatingWorkspaceFocused || isChatDockTerminalElement(event.target)) {
+    if (previewOwnsClose || floatingWorkspaceFocused || findChatDockTerminalHost(event.target)) {
       return
     }
     if (dispatchWorkspaceTabCommand({ type: 'close', context })) {

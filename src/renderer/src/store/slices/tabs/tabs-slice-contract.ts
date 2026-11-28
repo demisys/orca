@@ -117,6 +117,8 @@ export type TabsSlice = {
       editorRetirementHandled?: boolean
       /** Whether main keeps an editor tab for reopen; absent, as the window's own list would. */
       recordClose?: 'user' | 'cleanup'
+      /** Housekeeping closes leave a remote chat's docked shell to its host; defaults to 'user'. */
+      reason?: 'user' | 'cleanup'
     }
   ) => { closedTabId: string; wasLastTab: boolean; worktreeId: string } | null
   reorderUnifiedTabs: (

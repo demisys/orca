@@ -111,7 +111,8 @@ function placeBotHomeTabsOnce(store: StoreApi<AppState>, scope: PlacementScope):
         store.getState().closeUnifiedTab(duplicate.id, {
           preserveAgentSession: true,
           preserveWorktreeSelection: true,
-          recordInteraction: false
+          recordInteraction: false,
+          reason: 'cleanup'
         })
       }
       for (const tab of tabs) {
