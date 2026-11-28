@@ -32,22 +32,29 @@ export async function isLocalTerminalDaemonLive(userDataPath: string): Promise<b
   return false
 }
 
-// The job is already stopped once its daemon exits (KeepAlive is off); boot it out so no label is left.
-async function bootOutMacDaemonJobs(userDataPath: string): Promise<void> {
+/**
+ * The job is already stopped once its daemon exits (KeepAlive is off); boot it out so no label is
+ * left, since macOS lists a loaded job under Orca as "Running in Background". Running jobs are kept.
+ */
+export async function releaseStoppedMacDaemonJobs(
+  userDataPath: string,
+  exitWaitMs: number
+): Promise<void> {
+  if (process.platform !== 'darwin') {
+    return
+  }
   const uid = process.getuid?.()
   const versions = await listMacDaemonJobVersions(userDataPath).catch(() => [])
   for (const version of versions) {
     const service = `gui/${uid}/${macDaemonJobLabel(userDataPath, version)}`
-    await releaseMacDaemonJob(service, Date.now() + MAC_JOB_EXIT_WAIT_MS).catch(() => false)
+    await releaseMacDaemonJob(service, Date.now() + exitWaitMs).catch(() => false)
   }
   const [rustLabels, relayLabels] = await Promise.all([
     listMacRustDaemonJobLabels(userDataPath).catch(() => []),
     listMacRelayDaemonJobLabels(userDataPath).catch(() => [])
   ])
   for (const label of [...rustLabels, ...relayLabels]) {
-    await releaseMacDaemonJob(`gui/${uid}/${label}`, Date.now() + MAC_JOB_EXIT_WAIT_MS).catch(
-      () => false
-    )
+    await releaseMacDaemonJob(`gui/${uid}/${label}`, Date.now() + exitWaitMs).catch(() => false)
   }
 }
 
@@ -66,9 +73,7 @@ export async function stopLocalTerminalDaemons(userDataPath: string): Promise<vo
       })
     }
   }
-  if (process.platform === 'darwin') {
-    await bootOutMacDaemonJobs(userDataPath)
-  }
+  await releaseStoppedMacDaemonJobs(userDataPath, MAC_JOB_EXIT_WAIT_MS)
   for (const runtimeDir of runtimeDirs) {
     const left = await listLiveDaemonProtocols(runtimeDir, KNOWN_PROTOCOLS)
     if (left === null || left.length > 0) {

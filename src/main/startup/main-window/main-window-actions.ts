@@ -207,8 +207,8 @@ export async function quitAfterRendererStoppedAllSessions(
     return false
   }
   stoppingAllSessionsWebContentsId = null
-  const { confirmNoDaemonSessionsRemain } = await import('../../ipc/pty/ipc/pty-management')
-  if (!(await confirmNoDaemonSessionsRemain())) {
+  const { daemonReadyForQuitCompletely } = await import('../quit/quit-completely-daemon')
+  if (!(await daemonReadyForQuitCompletely())) {
     console.warn('[quit] A terminal session is still listed after Kill all; staying open')
     return false
   }
