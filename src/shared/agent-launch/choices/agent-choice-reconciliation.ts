@@ -12,6 +12,7 @@ import {
 } from './agent-launch-choices'
 import { agentPermissionChoices } from '../permissions/tui-agent-permission-choice'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../agent-session/options/catalog-providers/claude-code-mode-option'
 
 export type AgentChoiceArgsInput = {
   agent: TuiAgent
@@ -83,8 +84,10 @@ export function reconcileAgentChoiceArgsDetailed(input: AgentChoiceArgsInput) {
         target.options = Object.fromEntries(
           Object.entries(target.options).filter(([id]) => {
             const retain =
-              (value === null || previousModel === undefined) &&
-              independent.some((option) => option.id === id && option.apply.launchArgs)
+              // Code Mode is a launch choice no model owns, so a model change keeps it.
+              (agent === 'claude' && id === CLAUDE_CODE_MODE_OPTION_ID) ||
+              ((value === null || previousModel === undefined) &&
+                independent.some((option) => option.id === id && option.apply.launchArgs))
             if (!retain && publish) {
               effects.options = { ...effects.options, [id]: null }
             }
