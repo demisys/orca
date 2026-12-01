@@ -29,6 +29,8 @@ export const NATIVE_CHAT_SESSION_OPTION_COPY = {
   fast: 'Fast',
   noEffortLevels: 'No effort levels',
   notSet: 'Not set',
+  code: 'Code',
+  codeMode: 'Code Mode',
   toggleOption: 'Toggle {{value0}}',
   chooseInAgentPicker: 'Choose in agent picker…',
   setWhenSessionStarts: 'Set when the session starts.',
@@ -103,6 +105,8 @@ export function nativeChatSessionOptionLabel(
       return say('effort')
     case 'fastMode':
       return say('fastMode')
+    case 'codeMode':
+      return say('codeMode')
     case 'serviceTier':
       return say('speed')
     case 'thinking':

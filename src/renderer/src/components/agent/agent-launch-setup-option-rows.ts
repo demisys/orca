@@ -3,6 +3,7 @@ import {
   agentPickerModelMenu,
   agentPickerUsesComposerModelMenu
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
 import {
   TEXT_ACTION_DEFAULT_MODEL,
   textActionArgumentsOwnEffort
@@ -121,6 +122,8 @@ export function agentLaunchSetupOptionRows(
       const liveModel = models.find((model) => model.id === currentModel)
       const current =
         argumentsView.choices.options?.[option.id] ??
+        // Code Mode is the launch's own choice, known before any model is.
+        (option.id === CLAUDE_CODE_MODE_OPTION_ID ? 'false' : undefined) ??
         (currentModel && !defaultsPending && !draft.delegated?.includes(option.id)
           ? option.kind.type === 'boolean'
             ? String(option.kind.defaultValue)

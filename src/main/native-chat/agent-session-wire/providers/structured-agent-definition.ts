@@ -26,6 +26,8 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   usesOwnLogin?: (home: AgentSessionAccountHome) => boolean
   restingOptions: {
     acceptsKey: (key: string) => boolean
+    /** Boolean keys a chat takes only when it is created; no later pick may change them. */
+    acceptsLaunchOnlyKey?: (key: string) => boolean
     /** Null means no fallback catalog. */
     fallbackModels: () => AgentSessionModelOption[] | null
     /** Unpicked effort follows the model default, matching running-child reports. */

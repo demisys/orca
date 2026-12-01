@@ -1,5 +1,6 @@
 import { Fragment, useId, useLayoutEffect, useRef } from 'react'
 import { Zap } from 'lucide-react'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../../../../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -23,6 +24,7 @@ import {
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatSessionSpeedButton } from './NativeChatSessionSpeedButton'
+import { NativeChatCodeModeRow } from './NativeChatCodeModeRow'
 import { speedButtonTiers } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-speed-tiers'
 import {
   NativeChatEffortChipPlaceholder,
@@ -169,6 +171,17 @@ function OptionRow(props: {
   // Speed always renders as a chip in the effort row's slot.
   if (speedButton) {
     return speedButton
+  }
+  if (descriptor.kind.type === 'boolean' && descriptor.id === CLAUDE_CODE_MODE_OPTION_ID) {
+    return (
+      <NativeChatCodeModeRow
+        label={label}
+        layout={layout}
+        pressed={!gone && descriptor.kind.currentValue}
+        disabled={off}
+        onSet={onSet}
+      />
+    )
   }
   if (descriptor.kind.type === 'boolean') {
     return (

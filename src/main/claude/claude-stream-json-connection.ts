@@ -53,6 +53,8 @@ export type ClaudeStreamJsonLaunch = {
   envToDelete?: readonly string[]
   /** The chat whose agent runs under the terminal daemon where it can, so it outlives a restart. */
   relayChatKey?: string
+  /** The options carry Code Mode's settings flag; Claude honors it only for an Agent SDK entrypoint. */
+  codeMode?: true
 }
 
 export type ClaudeStreamJsonConnectionHandlers = {
@@ -122,7 +124,7 @@ export async function openClaudeStreamJsonConnection(
     options: {
       ...launch.options,
       cwd: launch.cwd,
-      env: withOrcaClaudeChatEntrypoint(env, process.platform),
+      env: withOrcaClaudeChatEntrypoint(env, process.platform, { codeMode: launch.codeMode }),
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
       ...(handlers.canUseTool ? { canUseTool: handlers.canUseTool } : {}),

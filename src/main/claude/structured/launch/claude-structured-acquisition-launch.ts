@@ -14,6 +14,8 @@ import type { StructuredAgentSessionAcquireInput } from '../../../native-chat/ag
 import { stopAgentSessionProviderRoot } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-provider-exit-proof'
 import { withAgentSessionCreatePhase } from '../../../observability/agent-session-instrumentation'
 import type { ClaudeStructuredLaunch } from './claude-structured-launch-resolution'
+import type { ClaudeStreamJsonLaunch } from '../../claude-stream-json-connection'
+import { claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import {
   CLAUDE_APPLY_FLAG_SETTINGS_CONTROL,
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
@@ -40,6 +42,19 @@ import {
 
 export type ClaudeAcquisitionLaunch = ClaudeStructuredLaunch & {
   savedOptions: Omit<ClaudeStructuredSpawnOptions, 'sdkOptions'>
+}
+
+/** The stream-json spawn for a resolved launch: its env pins the config dir, and Code Mode rides along. */
+export function claudeChatStreamLaunch(launch: ClaudeAcquisitionLaunch): ClaudeStreamJsonLaunch {
+  return {
+    pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
+    prefixArgs: launch.prefixArgs,
+    options: launch.options,
+    cwd: launch.cwd,
+    env: { ...launch.env, ...claudeConfigDirEnvPatch(launch.claudeConfigDir, { env: launch.env }) },
+    ...(launch.envToDelete ? { envToDelete: launch.envToDelete } : {}),
+    ...(launch.savedOptions.codeMode ? { codeMode: true as const } : {})
+  }
 }
 
 export async function resolveClaudeAcquisitionLaunch(args: {

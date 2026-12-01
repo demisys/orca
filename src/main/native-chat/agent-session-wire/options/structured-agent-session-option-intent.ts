@@ -23,25 +23,36 @@ function acceptsOptionPick(
   agents: Pick<StructuredAgentRegistry, 'definition'>,
   provider: string,
   key: string,
-  value: string
+  value: string,
+  atLaunch = false
 ): boolean {
   const definition = agents.definition(provider)
-  return key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
-    ? definition !== null &&
-        agentChatPermissionModes(provider) !== null &&
-        (value === 'own' ||
-          agentChatPermissionModes(provider)?.modes.some((mode) => mode === value) === true)
-    : definition?.restingOptions.acceptsKey(key) === true &&
-        (key !== 'interactionMode' || isAgentSessionInteractionMode(value))
+  if (key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {
+    return (
+      definition !== null &&
+      agentChatPermissionModes(provider) !== null &&
+      (value === 'own' ||
+        agentChatPermissionModes(provider)?.modes.some((mode) => mode === value) === true)
+    )
+  }
+  if (atLaunch && definition?.restingOptions.acceptsLaunchOnlyKey?.(key) === true) {
+    return value === 'true' || value === 'false'
+  }
+  return (
+    definition?.restingOptions.acceptsKey(key) === true &&
+    (key !== 'interactionMode' || isAgentSessionInteractionMode(value))
+  )
 }
 
 export function structuredAgentSessionOptionOverridesRefusal(
   agents: Pick<StructuredAgentRegistry, 'definition'>,
   provider: string,
-  options: Readonly<Record<string, string>>
+  options: Readonly<Record<string, string>>,
+  /** A chat's create, the only pick that may set launch-only keys. */
+  { atLaunch = false }: { atLaunch?: boolean } = {}
 ) {
   const key = Object.keys(options).find(
-    (key) => !acceptsOptionPick(agents, provider, key, options[key] ?? '')
+    (key) => !acceptsOptionPick(agents, provider, key, options[key] ?? '', atLaunch)
   )
   return key === undefined
     ? null
@@ -50,6 +61,15 @@ export function structuredAgentSessionOptionOverridesRefusal(
         { reason: 'optionRejected' },
         `${provider} has no session option named ${key}`
       )
+}
+
+/** A chat create's picks, which alone may set launch-only keys. */
+export function structuredAgentSessionLaunchOptionsRefusal(
+  agents: Pick<StructuredAgentRegistry, 'definition'>,
+  provider: string,
+  options: Readonly<Record<string, string>>
+) {
+  return structuredAgentSessionOptionOverridesRefusal(agents, provider, options, { atLaunch: true })
 }
 
 /** Records literal picks for registered keys; the native control owns value acceptance. */
