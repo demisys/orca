@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useRef } from 'react'
-import { Zap } from 'lucide-react'
+import { SquareCode, Zap } from 'lucide-react'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../../../../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
@@ -165,6 +166,35 @@ function OptionRow(props: {
       >
         {say('speed')}
         {speedButton}
+      </div>
+    )
+  }
+  if (descriptor.kind.type === 'boolean' && descriptor.id === CLAUDE_CODE_MODE_OPTION_ID) {
+    const chip = (
+      <Toggle
+        variant="chip"
+        size="xs"
+        pressed={!gone && descriptor.kind.currentValue}
+        disabled={off}
+        aria-label={label}
+        title={label}
+        onPressedChange={onSet}
+      >
+        <SquareCode className="size-3" />
+        {say('code')}
+      </Toggle>
+    )
+    return layout === 'inline' ? (
+      chip
+    ) : (
+      <div
+        className={cn(
+          'flex min-h-7 items-center justify-between gap-3 text-xs text-muted-foreground',
+          layout === 'menu' && 'px-2'
+        )}
+      >
+        {label}
+        {chip}
       </div>
     )
   }

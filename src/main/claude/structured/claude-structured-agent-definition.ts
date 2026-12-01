@@ -3,6 +3,7 @@ import { CLAUDE_STRUCTURED_HANDLE_NAMESPACE } from '../../../shared/agent-sessio
 import { isClaudeStructuredOptionKey } from './launch/claude-structured-options'
 import { claudeFallbackModelOptions } from './launch/claude-structured-session-options'
 import { managedAgentCli } from '../../managed-agent-cli/managed-agent-cli-registry'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
 
 export const CLAUDE_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
   agent: 'claude',
@@ -26,6 +27,7 @@ export const CLAUDE_STRUCTURED_AGENT: DirectoryAccountAgentDefinition = {
   },
   restingOptions: {
     acceptsKey: isClaudeStructuredOptionKey,
+    acceptsLaunchOnlyKey: (key) => key === CLAUDE_CODE_MODE_OPTION_ID,
     fallbackModels: claudeFallbackModelOptions,
     effortDefaultsToModel: true
   }

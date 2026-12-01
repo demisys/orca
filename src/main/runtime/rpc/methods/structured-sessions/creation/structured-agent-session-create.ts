@@ -126,7 +126,8 @@ export async function prepareStructuredAgentSessionCreateForWorktree(args: {
     const refusal = structuredAgentSessionOptionOverridesRefusal(
       host.deps.agents,
       args.agent,
-      args.options
+      args.options,
+      { atLaunch: true }
     )
     if (refusal) {
       throw new AgentSessionRefusalError(refusal)

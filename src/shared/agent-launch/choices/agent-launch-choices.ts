@@ -2,6 +2,7 @@ import { isTuiAgent } from '../catalog/tui-agent-config'
 import { isAgentSessionOptions } from '../../agent-session/lifecycle/agent-session-record'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { AgentPermissionChoice } from '../permissions/tui-agent-permission-choice'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../agent-session/options/catalog-providers/claude-code-mode-option'
 
 export type AgentModelOptionChoices = { model?: string; options?: Record<string, string> }
 export type AgentDedicatedChoices = AgentModelOptionChoices & {
@@ -12,14 +13,23 @@ export type AgentChoicePatch = {
   options?: Record<string, string | null>
   permissionMode?: AgentPermissionChoice | 'default'
 }
+/** Chat-only choices a terminal launch leaves out: Ultracode effort and Code Mode. */
 export function terminalAgentChoices(
   agent: TuiAgent,
   choices: AgentDedicatedChoices
 ): AgentDedicatedChoices {
-  if (agent !== 'claude' || choices.options?.effort !== 'ultracode') {
+  const chatOnly = choices.options
+  if (
+    agent !== 'claude' ||
+    !chatOnly ||
+    (chatOnly.effort !== 'ultracode' && !Object.hasOwn(chatOnly, CLAUDE_CODE_MODE_OPTION_ID))
+  ) {
     return choices
   }
-  const { effort: _chatEffort, ...options } = choices.options
+  const { [CLAUDE_CODE_MODE_OPTION_ID]: _codeMode, ...options } = chatOnly
+  if (options.effort === 'ultracode') {
+    delete options.effort
+  }
   return { ...choices, options }
 }
 

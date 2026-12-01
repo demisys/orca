@@ -4,6 +4,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import type { StructuredAgentSessionStartupAttempt } from './structured-agent-session-startup-attempt-contract'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
 
 export function mintStructuredAgentSessionStartupAttempt(input: {
   record: AgentSessionRecord
@@ -17,7 +18,16 @@ export function mintStructuredAgentSessionStartupAttempt(input: {
 }): StructuredAgentSessionStartupAttempt {
   const { record } = input
   const selected = input.startupOptions ?? record.options
-  const options = record.provider === 'claude' ? { fastMode: 'false', ...selected } : selected
+  // A message's options never carry the chat's launch-only Code Mode, so it comes from the record.
+  const codeMode = record.options?.[CLAUDE_CODE_MODE_OPTION_ID]
+  const options =
+    record.provider === 'claude'
+      ? {
+          fastMode: 'false',
+          ...selected,
+          ...(codeMode === undefined ? {} : { [CLAUDE_CODE_MODE_OPTION_ID]: codeMode })
+        }
+      : selected
   return {
     attemptId: input.attemptId ?? randomUUID(),
     identity: input.identity,

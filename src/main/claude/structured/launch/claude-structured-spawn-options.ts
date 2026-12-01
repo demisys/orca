@@ -10,6 +10,10 @@ import {
   restoredClaudeStructuredSessionOptions
 } from './claude-structured-options'
 import type { ClaudeCliFlagFact } from '../../cli-capabilities/claude-cli-flag-support'
+import {
+  CLAUDE_CODE_MODE_ENV,
+  CLAUDE_CODE_MODE_OPTION_ID
+} from '../../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
 
 /** Saved choices replace configured flags so the CLI receives each flag once. */
 function withoutConfiguredFlag(
@@ -30,6 +34,8 @@ export type ClaudeStructuredSpawnOptions = {
   fastModeAtStart: boolean
   /** The chat was saved in Plan; a kept agent may still be in it. */
   savedPlan: boolean
+  /** Launched in Code Mode with the flag in its settings; runs as an Agent SDK app. */
+  codeMode?: true
 } & Partial<Pick<ClaudeSession, 'cliFlag' | 'flagSettingsControl'>>
 
 /** Pass SDK-valid saved choices through; let the installed CLI reject unsupported values. */
@@ -74,12 +80,61 @@ export function claudeStructuredSpawnOptions(input: {
       }
     }
   }
+  const codeMode =
+    input.saved?.[CLAUDE_CODE_MODE_OPTION_ID] === 'true'
+      ? withClaudeCodeModeSettings(sdkOptions)
+      : null
+  if (codeMode) {
+    sdkOptions = codeMode
+  }
   return {
     sdkOptions,
     options,
     fastModeAtStart,
-    savedPlan: input.saved?.interactionMode === 'plan'
+    savedPlan: input.saved?.interactionMode === 'plan',
+    ...(codeMode ? { codeMode: true as const } : {})
   }
+}
+
+/** Claude Code reads the flag only from `--settings`; null when that is a file Orca cannot add to. */
+function withClaudeCodeModeSettings(
+  options: ClaudeStructuredSdkOptions
+): ClaudeStructuredSdkOptions | null {
+  const withFlag = (settings: Record<string, unknown>) => {
+    const env = isSettingsObject(settings.env) ? settings.env : {}
+    return { ...settings, env: { ...env, [CLAUDE_CODE_MODE_ENV]: '1' } }
+  }
+  // The user's own `--settings` replaces the SDK's, so the flag joins that JSON instead.
+  if (options.extraArgs && Object.hasOwn(options.extraArgs, 'settings')) {
+    const configured = parseSettingsObject(options.extraArgs.settings)
+    return configured
+      ? {
+          ...options,
+          extraArgs: { ...options.extraArgs, settings: JSON.stringify(withFlag(configured)) }
+        }
+      : null
+  }
+  if (typeof options.settings === 'string') {
+    const parsed = parseSettingsObject(options.settings)
+    return parsed ? { ...options, settings: withFlag(parsed) } : null
+  }
+  return { ...options, settings: withFlag({ ...options.settings }) }
+}
+
+function parseSettingsObject(value: string | null | undefined): Record<string, unknown> | null {
+  if (!value?.trim().startsWith('{')) {
+    return null
+  }
+  try {
+    const parsed: unknown = JSON.parse(value)
+    return isSettingsObject(parsed) ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function isSettingsObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /** Orca passes this flag only for a Full access chat; the agent's own arguments cannot carry it. */

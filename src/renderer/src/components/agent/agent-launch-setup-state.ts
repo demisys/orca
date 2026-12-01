@@ -16,6 +16,10 @@ import { nativeChatSessionChoiceShortLabel } from '../../../../shared/native-cha
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import { useSyncExternalStore } from 'react'
 import {
+  CLAUDE_CODE_MODE_OPTION,
+  CLAUDE_CODE_MODE_OPTION_ID
+} from '../../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
+import {
   agentPickerEntryOptions,
   agentPickerModels
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
@@ -54,7 +58,13 @@ export function agentLaunchSetupState(
       : undefined)
   // Settled with nothing chosen still lets the user pick; nothing is checked and the agent keeps its own default.
   const catalog = agentLaunchSetupCatalogState(entry, models, currentModel, draft.surface)
-  const options = agentPickerEntryOptions(entry, currentModel, draft.surface)
+  const options = [
+    ...agentPickerEntryOptions(entry, currentModel, draft.surface),
+    // A per-launch choice, so only this panel offers it, never the saved launch defaults.
+    ...(entry.agent === 'claude' && draft.surface === 'chat' && !entry.textGeneration
+      ? [CLAUDE_CODE_MODE_OPTION]
+      : [])
+  ]
   return {
     argumentsView,
     models,
@@ -166,6 +176,7 @@ export function agentLaunchSetupSummary(
   const speed = state.optionRows.find(
     (row) => row.id === 'fastMode' || row.id === 'serviceTier'
   )?.kind
+  const codeMode = state.optionRows.find((row) => row.id === CLAUDE_CODE_MODE_OPTION_ID)?.kind
   const fast =
     speed?.type === 'boolean'
       ? speed.currentValue
@@ -181,7 +192,8 @@ export function agentLaunchSetupSummary(
     levelChoice.value !== TEXT_ACTION_DEFAULT_MODEL
       ? nativeChatSessionChoiceShortLabel(levelChoice, say, level.id)
       : undefined,
-    fast ? say('fast') : undefined
+    fast ? say('fast') : undefined,
+    codeMode?.type === 'boolean' && codeMode.currentValue ? say('code') : undefined
   ].filter((part): part is string => Boolean(part))
 }
 

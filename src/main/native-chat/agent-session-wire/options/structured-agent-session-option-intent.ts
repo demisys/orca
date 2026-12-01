@@ -23,9 +23,13 @@ function acceptsOptionPick(
   agents: Pick<StructuredAgentRegistry, 'definition'>,
   provider: string,
   key: string,
-  value: string
+  value: string,
+  atLaunch = false
 ): boolean {
   const definition = agents.definition(provider)
+  if (atLaunch && definition?.restingOptions.acceptsLaunchOnlyKey?.(key) === true) {
+    return value === 'true' || value === 'false'
+  }
   return key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID
     ? definition !== null &&
         agentChatPermissionModes(provider) !== null &&
@@ -38,10 +42,12 @@ function acceptsOptionPick(
 export function structuredAgentSessionOptionOverridesRefusal(
   agents: Pick<StructuredAgentRegistry, 'definition'>,
   provider: string,
-  options: Readonly<Record<string, string>>
+  options: Readonly<Record<string, string>>,
+  /** A chat's create, the only pick that may set launch-only keys. */
+  { atLaunch = false }: { atLaunch?: boolean } = {}
 ) {
   const key = Object.keys(options).find(
-    (key) => !acceptsOptionPick(agents, provider, key, options[key] ?? '')
+    (key) => !acceptsOptionPick(agents, provider, key, options[key] ?? '', atLaunch)
   )
   return key === undefined
     ? null
