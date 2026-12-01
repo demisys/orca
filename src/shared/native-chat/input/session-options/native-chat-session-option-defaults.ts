@@ -19,6 +19,7 @@ import type {
 } from '../native-chat-session-options'
 import { isAntigravityLeveledModel } from '../../../agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
 import { confirmsListedEffortAtSend } from '../../../agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../../agent-session/options/catalog-providers/claude-code-mode-option'
 import {
   STRUCTURED_LAUNCH_OPTION_IDS,
   STRUCTURED_LAUNCH_SEED_OPTION_IDS,
@@ -217,6 +218,10 @@ export function structuredLaunchRequestedOptions(selection: {
   return {
     ...(permissionMode ? { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode } : {}),
     ...(explicit.interactionMode ? { interactionMode: explicit.interactionMode } : {}),
+    // Not a model's option, so a model change keeps it.
+    ...(explicit[CLAUDE_CODE_MODE_OPTION_ID]
+      ? { [CLAUDE_CODE_MODE_OPTION_ID]: explicit[CLAUDE_CODE_MODE_OPTION_ID] }
+      : {}),
     ...(changed ? {} : explicit),
     ...held
   }

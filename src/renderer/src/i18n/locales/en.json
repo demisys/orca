@@ -23441,7 +23441,8 @@
           "max": "Max",
           "ultra": "Ultra",
           "persistent": "Persistent",
-          "standard": "Standard"
+          "standard": "Standard",
+          "code": "Code"
         },
         "pendingAttachmentLimit": "Too many attachments are waiting. Finish composing before attaching more.",
         "viewAttachment": "View image",
@@ -23519,7 +23520,8 @@
         "mentionChecking": "Checking the bot's chat…",
         "clearingHold": "Clearing this chat…",
         "sendingPreviousMessage": "Sending your previous message…",
-        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish"
+        "sendTemporarilyBlocked": "Can't send right now — wait for the current action to finish",
+        "codeMode": "Code Mode"
       },
       "tool": {
         "exitCode": "exit {{value0}}",
