@@ -47,6 +47,7 @@ import {
 } from './agent-launch-picker-acquisition'
 import {
   agentPickerChoiceSeeds,
+  agentPickerSeedSettings,
   type AgentPickerDefaultSettings
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
 import {
@@ -185,14 +186,7 @@ export function useAgentLaunchPickerInventorySource(
           model.state === 'settled' ? model.rows : [],
           model.state === 'settled' ? model.detection.detectedIds : [],
           model.state === 'settled' ? model.defaultTuiAgent : undefined,
-          settings && {
-            agentDefaultArgs: settings.agentDefaultArgs,
-            agentLaunchChoices: settings.agentLaunchChoices,
-            agentPermissionDefault: settings.agentPermissionDefault,
-            agentPermissionOverrides: settings.agentPermissionOverrides,
-            nativeChatSessionOptions: settings.nativeChatSessionOptions,
-            nativeChatPermissionMode: settings.nativeChatPermissionMode
-          }
+          agentPickerSeedSettings(settings)
         ])
       ),
     [
@@ -213,7 +207,7 @@ export function useAgentLaunchPickerInventorySource(
       ? agentPickerEntriesFromRows(
           model.rows,
           model.detection.detectedIds ?? [],
-          (agent) => agentPickerChoiceSeeds(agent, defaults),
+          (agent) => agentPickerChoiceSeeds(agent, defaults, settings?.nativeChatClaudeCodeMode),
           getAgentLabel,
           model.defaultTuiAgent
         ).map((entry) => ({

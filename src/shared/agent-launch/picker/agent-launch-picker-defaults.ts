@@ -5,6 +5,7 @@ import { isAgentChatPermissionChoice } from '../permissions/agent-chat-permissio
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import type { TuiAgent } from '../catalog/tui-agent'
 import type { AgentPickerEntry } from './agent-launch-picker'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../agent-session/options/catalog-providers/claude-code-mode-option'
 
 export type AgentPickerDefaultSettings = Partial<
   Pick<
@@ -15,12 +16,30 @@ export type AgentPickerDefaultSettings = Partial<
     | 'agentPermissionOverrides'
     | 'nativeChatSessionOptions'
     | 'nativeChatPermissionMode'
+    | 'nativeChatClaudeCodeMode'
   >
 >
 
+/** The settings the picker's seeds read, for its cache key. */
+export function agentPickerSeedSettings(settings: AgentPickerDefaultSettings | null | undefined) {
+  return (
+    settings && {
+      agentDefaultArgs: settings.agentDefaultArgs,
+      agentLaunchChoices: settings.agentLaunchChoices,
+      agentPermissionDefault: settings.agentPermissionDefault,
+      agentPermissionOverrides: settings.agentPermissionOverrides,
+      nativeChatSessionOptions: settings.nativeChatSessionOptions,
+      nativeChatPermissionMode: settings.nativeChatPermissionMode,
+      nativeChatClaudeCodeMode: settings.nativeChatClaudeCodeMode
+    }
+  )
+}
+
 export function agentPickerChoiceSeeds(
   agent: TuiAgent,
-  settings: AgentPickerDefaultSettings | null | undefined
+  settings: AgentPickerDefaultSettings | null | undefined,
+  /** This client's remembered Code Mode: a chat-only launch choice no host saves. */
+  codeMode = false
 ): Pick<AgentPickerEntry, 'terminal' | 'structured' | 'arguments'> {
   const profile = projectAgentLaunchProfile(agent, settings, { target: 'structured' })
   const { model, permissionMode, ...options } = structuredLaunchSeedOptions(settings, agent) ?? {}
@@ -28,7 +47,10 @@ export function agentPickerChoiceSeeds(
     terminal: profile.choices,
     structured: {
       ...(model ? { model } : {}),
-      options,
+      options: {
+        ...options,
+        ...(agent === 'claude' && codeMode ? { [CLAUDE_CODE_MODE_OPTION_ID]: 'true' } : {})
+      },
       ...(isAgentChatPermissionChoice(permissionMode) ? { permissionMode } : {})
     },
     arguments: profile.args
