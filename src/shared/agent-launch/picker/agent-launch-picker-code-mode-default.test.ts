@@ -1,55 +1,34 @@
 import { describe, expect, it } from 'vitest'
-import { agentPickerChoiceSeeds } from './agent-launch-picker-defaults'
 import {
-  agentPickerLaunchInputs,
-  type AgentPickerDraft,
-  type AgentPickerEntry
-} from './agent-launch-picker'
+  agentPickerChoiceSeeds,
+  withoutRememberedCodeMode,
+  withRememberedCodeMode
+} from './agent-launch-picker-defaults'
 
-function entry(agent: 'claude' | 'codex', codeMode: boolean): AgentPickerEntry {
-  return {
-    agent,
-    label: agent,
-    rows: [],
-    surfaces: ['chat', 'terminal'],
-    defaultSurface: 'chat',
-    ...agentPickerChoiceSeeds(agent, {}, codeMode),
-    catalog: { origin: 'unknown' },
-    catalogRead: 'settled'
-  }
-}
-
-function draft(surface: 'chat' | 'terminal', options?: Record<string, string>): AgentPickerDraft {
-  return { agent: 'claude', surface, choices: options ? { options } : {} }
-}
-
-describe('a remembered Code Mode', () => {
+describe('a remembered Code Mode in picker seeds', () => {
   it('seeds only Claude chat defaults', () => {
-    expect(entry('claude', true).structured.options).toEqual({ codeMode: 'true' })
-    expect(entry('claude', true).terminal.options ?? {}).not.toHaveProperty('codeMode')
-    expect(entry('claude', false).structured.options).toEqual({})
-    expect(entry('codex', true).structured.options).toEqual({})
+    const claude = agentPickerChoiceSeeds('claude', {}, true)
+    expect(claude.structured.options).toEqual({ codeMode: 'true' })
+    expect(claude.terminal.options ?? {}).not.toHaveProperty('codeMode')
+    expect(agentPickerChoiceSeeds('claude', {}, false).structured.options).toEqual({})
+    expect(agentPickerChoiceSeeds('codex', {}, true).structured.options).toEqual({})
   })
 
-  it('rides in a chat launch the user did not change', () => {
-    const inputs = agentPickerLaunchInputs(draft('chat'), entry('claude', true))
-    expect(inputs.chatSessionOptions).toMatchObject({ codeMode: 'true' })
+  it("is laid over a host's chat seeds, which never carry it", () => {
+    const host = { model: 'opus', options: { effort: 'high' } }
+    expect(withRememberedCodeMode(host, 'claude', true)).toEqual({
+      model: 'opus',
+      options: { effort: 'high', codeMode: 'true' }
+    })
+    expect(withRememberedCodeMode(host, 'claude', false)).toBe(host)
+    expect(withRememberedCodeMode(host, 'codex', true)).toBe(host)
+    // No host answer keeps the entry's own seeds, which already hold it.
+    expect(withRememberedCodeMode(undefined, 'claude', true)).toBeUndefined()
   })
 
-  it('yields to the launch turning it off', () => {
-    const inputs = agentPickerLaunchInputs(
-      draft('chat', { codeMode: 'false' }),
-      entry('claude', true)
-    )
-    expect(inputs.chatSessionOptions?.codeMode).toBe('false')
-  })
-
-  it('stays out of terminal launches and chats with nothing remembered', () => {
-    const terminal = agentPickerLaunchInputs(draft('terminal'), entry('claude', true))
-    expect(terminal.chatSessionOptions?.codeMode).toBeUndefined()
-    expect(terminal.sessionOptions?.codeMode).toBeUndefined()
-    expect(terminal.agentArgs ?? '').not.toContain('codeMode')
-    const unset = agentPickerLaunchInputs(draft('chat'), entry('claude', false))
-    expect(unset.chatSessionOptions?.codeMode).toBeUndefined()
+  it("is dropped from a saved setup's seeds, keeping the rest", () => {
+    expect(
+      withoutRememberedCodeMode({ model: 'opus', options: { effort: 'high', codeMode: 'true' } })
+    ).toEqual({ model: 'opus', options: { effort: 'high' } })
   })
 })

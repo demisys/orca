@@ -48,6 +48,7 @@ import {
 import {
   agentPickerChoiceSeeds,
   agentPickerSeedSettings,
+  withRememberedCodeMode,
   type AgentPickerDefaultSettings
 } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
 import {
@@ -286,7 +287,12 @@ export function useAgentLaunchPickerInventorySource(
               },
         ...reads,
         subscribeInvalidation: observesHostCatalog ? reads.subscribeInvalidation : undefined,
-        support: (entry) => readAgentPickerLaunchSupport(target, selector, entry.agent)
+        support: async (entry) =>
+          withRememberedCodeMode(
+            await readAgentPickerLaunchSupport(target, selector, entry.agent),
+            entry.agent,
+            settings?.nativeChatClaudeCodeMode
+          )
       },
       { selected: () => selectedRef.current, publish: source.publish }
     )
