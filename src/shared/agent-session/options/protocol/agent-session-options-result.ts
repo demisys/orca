@@ -26,6 +26,9 @@ export type AgentSessionOptionsResult = {
    *  Separate from canSwitchAccount, which older phones offer for any agent. */
   canSwitchAntigravityAccount?: boolean
   accountUsage?: true
+  /** The chat launched in Claude Code's Code Mode, which it keeps for its life. Absent = off, or an
+   *  older host. */
+  codeMode?: true
   /** Fresh host observation; absent means an older host or unknown conversation. */
   sessionNeverStarted?: boolean
   /** Saved conversation on this execution host, resolved from the record's own account store. */

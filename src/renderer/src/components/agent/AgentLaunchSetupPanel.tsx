@@ -6,6 +6,7 @@ import {
   agentLaunchSetupModelFilter,
   agentLaunchSetupModelRows
 } from './agent-launch-setup-option-rows'
+import { rememberLaunchedCodeMode } from './agent-launch-code-mode-memory'
 import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
@@ -400,13 +401,12 @@ export function AgentLaunchSetupPanel(props: AgentLaunchSetupPanelProps) {
             disabled={disabled}
             onLaunch={(surface, prompt) => {
               const current = getDraft()
-              return current
-                ? props.onUse({
-                    ...acceptAgentPickerArguments(entry, current),
-                    surface,
-                    ...(prompt ? { prompt } : {})
-                  })
-                : false
+              const draft = current && {
+                ...acceptAgentPickerArguments(entry, current),
+                surface,
+                ...(prompt ? { prompt } : {})
+              }
+              return draft ? rememberLaunchedCodeMode(entry, draft, props.onUse(draft)) : false
             }}
           />
         </>

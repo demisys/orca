@@ -1,0 +1,44 @@
+import { useAppStore } from '@/store/index'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
+import {
+  agentPickerEffectiveChoices,
+  type AgentPickerDraft,
+  type AgentPickerEntry
+} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+
+function remember(entry: AgentPickerEntry, draft: AgentPickerDraft): void {
+  // Only a Claude chat the user starts offers the chip; a bot's kept setup and text actions don't.
+  if (
+    entry.agent !== 'claude' ||
+    draft.surface !== 'chat' ||
+    entry.textGeneration ||
+    entry.keptSetup
+  ) {
+    return
+  }
+  const on =
+    agentPickerEffectiveChoices(entry, draft).options?.[CLAUDE_CODE_MODE_OPTION_ID] === 'true'
+  const { settings, updateSettings } = useAppStore.getState()
+  if ((settings?.nativeChatClaudeCodeMode === true) !== on) {
+    void updateSettings({ nativeChatClaudeCodeMode: on })
+  }
+}
+
+/** Remembers the Code Mode a Claude chat launch used, once the launch is accepted, so new Claude
+ *  chats start the same way until a launch turns it off. Returns the launch's result. */
+export function rememberLaunchedCodeMode<T>(
+  entry: AgentPickerEntry,
+  draft: AgentPickerDraft,
+  launched: T
+): T {
+  void Promise.resolve(launched).then(
+    (accepted) => {
+      if (accepted !== false) {
+        remember(entry, draft)
+      }
+    },
+    // The launch's own caller handles its failure.
+    () => {}
+  )
+  return launched
+}
