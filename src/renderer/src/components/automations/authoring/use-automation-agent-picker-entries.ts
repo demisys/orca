@@ -15,6 +15,7 @@ import { mergeExtraAgentArgs } from '../../../../../shared/agent-launch/startup/
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { automationChatSupport } from './automation-launch-surface'
 import { keptSetupCatalog } from '../../../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
+import { withoutRememberedCodeMode } from '../../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
 
 type Projection = { signature: unknown[]; entry: AgentPickerEntry; draft: AgentPickerDraft }
 
@@ -52,6 +53,7 @@ export function useAutomationAgentPickerEntries(
     const projected: AgentPickerEntry = {
       ...entry,
       catalog: keptSetupCatalog(entry.agent, entry.catalog),
+      structured: withoutRememberedCodeMode(entry.structured),
       label,
       surfaces: chat ? ['chat', 'terminal'] : ['terminal'],
       defaultSurface,

@@ -55,6 +55,11 @@ describe('remembered Code Mode in the launch panel', () => {
     expect(row(false)?.kind).toMatchObject({ type: 'boolean', currentValue: false })
   })
 
+  it("offers no chip in a bot's kept setup, which could never carry it", () => {
+    const state = agentLaunchSetupState(claude(true, { keptSetup: {} }), draft())
+    expect(state.optionRows.some((r) => r.id === 'codeMode')).toBe(false)
+  })
+
   it('remembers an accepted launch, on and then off', async () => {
     rememberLaunchedCodeMode(claude(false), draft({ codeMode: 'true' }), true)
     await flush()
@@ -67,8 +72,11 @@ describe('remembered Code Mode in the launch panel', () => {
   it('keeps a remembered choice through an untouched launch without writing', async () => {
     store.settings.nativeChatClaudeCodeMode = true
     rememberLaunchedCodeMode(claude(true), draft(), undefined)
+    // A host's seeds, which lack the remembered value, leave it as it was too.
+    rememberLaunchedCodeMode(claude(false), draft(), true)
     await flush()
     expect(store.updateSettings).not.toHaveBeenCalled()
+    expect(store.settings.nativeChatClaudeCodeMode).toBe(true)
   })
 
   it('ignores refused launches, terminals, bots and text actions', async () => {

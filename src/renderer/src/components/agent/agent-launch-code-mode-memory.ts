@@ -1,9 +1,8 @@
 import { useAppStore } from '@/store/index'
 import { CLAUDE_CODE_MODE_OPTION_ID } from '../../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
-import {
-  agentPickerEffectiveChoices,
-  type AgentPickerDraft,
-  type AgentPickerEntry
+import type {
+  AgentPickerDraft,
+  AgentPickerEntry
 } from '../../../../shared/agent-launch/picker/agent-launch-picker'
 
 function remember(entry: AgentPickerEntry, draft: AgentPickerDraft): void {
@@ -16,8 +15,12 @@ function remember(entry: AgentPickerEntry, draft: AgentPickerDraft): void {
   ) {
     return
   }
-  const on =
-    agentPickerEffectiveChoices(entry, draft).options?.[CLAUDE_CODE_MODE_OPTION_ID] === 'true'
+  // Only a chip the user set counts: an untouched one shows defaults that may be a host's.
+  const picked = draft.choices.options?.[CLAUDE_CODE_MODE_OPTION_ID]
+  if (picked !== 'true' && picked !== 'false') {
+    return
+  }
+  const on = picked === 'true'
   const { settings, updateSettings } = useAppStore.getState()
   if ((settings?.nativeChatClaudeCodeMode === true) !== on) {
     void updateSettings({ nativeChatClaudeCodeMode: on })
