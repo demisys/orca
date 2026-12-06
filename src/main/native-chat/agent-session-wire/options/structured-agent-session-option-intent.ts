@@ -18,6 +18,18 @@ import {
   structuredAgentSessionPickReply
 } from './structured-agent-session-pick-reply'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
+
+/** Whether a chat's record holds a launch-only Code Mode that its agent honors. */
+export function launchedInCodeMode(
+  definition: ReturnType<StructuredAgentRegistry['definition']>,
+  stored: Readonly<Record<string, string>>
+): boolean {
+  return (
+    stored[CLAUDE_CODE_MODE_OPTION_ID] === 'true' &&
+    definition?.restingOptions.acceptsLaunchOnlyKey?.(CLAUDE_CODE_MODE_OPTION_ID) === true
+  )
+}
 
 function acceptsOptionPick(
   agents: Pick<StructuredAgentRegistry, 'definition'>,

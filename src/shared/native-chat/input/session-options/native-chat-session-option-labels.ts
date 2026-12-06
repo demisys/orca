@@ -220,7 +220,11 @@ export function nativeChatOptionValuesLabel(
       )
     } else if (descriptor.kind.type === 'boolean' && descriptor.kind.currentValue === true) {
       labels.push(
-        descriptor.id === 'fastMode' ? say('fast') : nativeChatSessionOptionLabel(descriptor, say)
+        descriptor.id === 'fastMode'
+          ? say('fast')
+          : descriptor.id === 'codeMode'
+            ? say('code')
+            : nativeChatSessionOptionLabel(descriptor, say)
       )
     }
   }

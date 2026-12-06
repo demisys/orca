@@ -33,6 +33,7 @@ import type { BotsGlobalSettings } from '../bots-global-settings'
 import type { WindowMaterialSettings } from '../app-lifecycle/windows/window-material'
 import type { EditorSaveSettings } from '../editor/saving/editor-save-settings'
 import type { EditorKeybindingsSettings } from '../editor/keybindings/editor-keybindings-settings'
+import type { ClaudeCodeModeSettings } from '../agent-session/options/catalog-providers/claude-code-mode-option'
 import type { NestedWorkerDepthSettings } from '../orchestration/workers/nested-worker-depth'
 import type { SshRemoteControlSettings } from '../remote-runtime/ssh/ssh-remote-control-settings'
 import type { AgentWorkspaceTrustSettings } from '../agent-launch/permissions/agent-workspace-trust-decision'
@@ -119,7 +120,8 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
   WslDriveLegacyGitSetting &
   WslDriveRuntimeAskSetting &
   WslBridgeRemovalNoticeSetting &
-  EditorKeybindingsSettings & {
+  EditorKeybindingsSettings &
+  ClaudeCodeModeSettings & {
     /** On by default: compact a long idle Claude chat before its prompt cache expires. */
     nativeChatIdleCompaction?: boolean
     providerAccountOrder?: ProviderAccountOrder

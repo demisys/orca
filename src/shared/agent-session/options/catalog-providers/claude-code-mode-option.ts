@@ -14,3 +14,9 @@ export const CLAUDE_CODE_MODE_OPTION: CatalogOption = {
   kind: { type: 'boolean', defaultValue: false },
   apply: { midSession: { kind: 'unsupported' } }
 }
+
+export type ClaudeCodeModeSettings = {
+  /** Whether new Claude chats start in Code Mode: the choice the last chat launched from the setup
+   *  panel made. Absent = off. */
+  nativeChatClaudeCodeMode?: boolean
+}

@@ -30,6 +30,8 @@ import { structuredAgentSessionPermissionDescriptor } from '../permissions/struc
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
 import { modelPlaceholder } from './structured-agent-session-model-placeholder'
+import { structuredAgentSessionCodeModeDescriptor } from './structured-agent-session-code-mode-descriptor'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../catalog-providers/claude-code-mode-option'
 
 /** A session that lists no models picks one itself; display-only, so Send never captures it. */
 const AGENT_CHOSEN_MODEL: SessionOptionDescriptor = {
@@ -271,7 +273,13 @@ export function structuredAgentSessionOptionSnapshot(
         : option
   )
   const interaction = structuredAgentSessionInteractionDescriptor(state)
-  return [...options, ...(permission ? [permission] : []), ...(interaction ? [interaction] : [])]
+  const codeMode = structuredAgentSessionCodeModeDescriptor(state)
+  return [
+    ...options,
+    ...(permission ? [permission] : []),
+    ...(interaction ? [interaction] : []),
+    ...(codeMode ? [codeMode] : [])
+  ]
 }
 
 /** Presentation only until a launch or fence can carry picks. */
@@ -280,7 +288,9 @@ export function lockedStructuredAgentSessionOptionSnapshot(
   capabilitiesOnly = false
 ): SessionOptionDescriptor[] {
   return snapshot.map((descriptor) =>
-    capabilitiesOnly && !['effort', 'serviceTier', 'fastMode'].includes(descriptor.id)
+    // Code Mode never becomes settable, so it waits for nothing.
+    descriptor.id === CLAUDE_CODE_MODE_OPTION_ID ||
+    (capabilitiesOnly && !['effort', 'serviceTier', 'fastMode'].includes(descriptor.id))
       ? descriptor
       : { ...descriptor, settable: false, disabledReason: 'available-after-session-start' }
   )

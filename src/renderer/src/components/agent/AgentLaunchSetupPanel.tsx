@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom'
 import { AgentLaunchTextModelDefault } from './AgentLaunchTextModelDefault'
 import { AgentPickerModelRow } from './AgentPickerModelRow'
 import { agentLaunchSetupModelRows } from './agent-launch-setup-option-rows'
+import { rememberLaunchedCodeMode } from './agent-launch-code-mode-memory'
 import { useAgentLaunchSetupState, useDemandSetupModelEfforts } from './agent-launch-setup-state'
 import { useSetupModelHighlight } from './use-setup-model-highlight'
 import { AgentPickerLegacyModelsToggle } from './AgentPickerLegacyModelsToggle'
@@ -389,13 +390,12 @@ export function AgentLaunchSetupPanel({
             disabled={disabled}
             onLaunch={(surface, prompt) => {
               const current = getDraft()
-              return current
-                ? onUse({
-                    ...acceptAgentPickerArguments(entry, current),
-                    surface,
-                    ...(prompt ? { prompt } : {})
-                  })
-                : false
+              const draft = current && {
+                ...acceptAgentPickerArguments(entry, current),
+                surface,
+                ...(prompt ? { prompt } : {})
+              }
+              return draft ? rememberLaunchedCodeMode(entry, draft, onUse(draft)) : false
             }}
           />
         </>

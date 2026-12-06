@@ -61,6 +61,8 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   /** The permission mode the host or launch last stated; null shows no picker. */
   permissionMode: string | null
   interactionModeSupported?: boolean
+  /** The chat runs in Claude Code's Code Mode, set at launch and shown, never picked. */
+  codeMode?: true
   reportedPermissionMode?: string | null
   permissionOwnSupported?: boolean | null
   reportedEffort?: string
@@ -210,6 +212,7 @@ export function applyStructuredAgentSessionOptions(
     optionsAnswerPresent: true,
     acceptedInputsStale: undefined,
     interactionModeSupported: current.interactionMode !== undefined,
+    codeMode: result.codeMode,
     sessionNeverStarted: result.sessionNeverStarted,
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,
     fallbackModel: current.fallbackModel,
