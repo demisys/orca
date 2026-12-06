@@ -646,6 +646,8 @@
       "chooseInAgentPicker": "Choisir dans le sélecteur d'agents…",
       "effort": "Effort",
       "fast": "Rapide",
+      "code": "Code",
+      "codeMode": "Code Mode",
       "fastMode": "Mode rapide",
       "high": "Élevé",
       "low": "Faible",

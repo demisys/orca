@@ -27,6 +27,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { keptSetupCatalog } from '../../../../shared/agent-launch/picker/agent-launch-kept-setup-catalog'
+import { withoutRememberedCodeMode } from '../../../../shared/agent-launch/picker/agent-launch-picker-defaults'
 import { botLaunchFromChoices, type BotLaunch } from '../../../../shared/bots/bot-launch'
 import {
   botDefaultPermissionBadgeLabel,
@@ -146,6 +147,7 @@ function useBotAgentPickerEntries(
       const projected: AgentPickerEntry = {
         ...entry,
         catalog: keptSetupCatalog(entry.agent, entry.catalog),
+        structured: withoutRememberedCodeMode(entry.structured),
         surfaces: ['chat'],
         defaultSurface: 'chat',
         // A bot's chats take no terminal Arguments, so none may set or hide a choice here.

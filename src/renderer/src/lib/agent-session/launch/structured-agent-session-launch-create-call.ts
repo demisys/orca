@@ -1,5 +1,6 @@
 import { structuredAgentSessionSettledSends } from '../../../../../shared/agent-session/requests/structured-agent-session-send-settlement'
 import {
+  AGENT_SESSION_CREATE_CLAUDE_CODE_MODE_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
@@ -161,6 +162,7 @@ export async function launchStructuredAgentSession(
   if (!intent.createPrepared) {
     let supported = false
     let takesExplicitOptions = false
+    let takesCodeMode = false
     try {
       supported = await supportsStructuredAgentSessionCreateMessage(intent.target)
       takesExplicitOptions =
@@ -175,12 +177,16 @@ export async function launchStructuredAgentSession(
         intent.target,
         AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
       )
+      takesCodeMode = await structuredAgentSessionHostSupports(
+        intent.target,
+        AGENT_SESSION_CREATE_CLAUDE_CODE_MODE_RUNTIME_CAPABILITY
+      )
     } catch {
       // Unknown capability stays on the compatible create path.
     }
     if (!intent.createPrepared) {
       intent.createMessageSupport = supported
-      intent.prepareCreate?.(takesExplicitOptions)
+      intent.prepareCreate?.(takesExplicitOptions, takesCodeMode)
       intent.createPrepared = true
     }
   }

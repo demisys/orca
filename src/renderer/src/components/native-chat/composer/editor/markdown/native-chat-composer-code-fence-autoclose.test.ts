@@ -71,6 +71,14 @@ describe('composer code fence auto-close', () => {
     expect(shown(target)).toBe('```ts|')
   })
 
+  it('leaves a fence completed inside an IME or dead-key composition alone', () => {
+    const target = draft('|')
+    type(target, '``')
+    const { view } = target
+    view.dispatch(view.state.tr.insertText('`').setMeta('composition', 1))
+    expect(shown(target)).toBe('```|')
+  })
+
   it('undoes the closing fence on its own', () => {
     const target = draft('|')
     type(target, '```')

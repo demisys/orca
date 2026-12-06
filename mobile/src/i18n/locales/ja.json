@@ -637,6 +637,8 @@
       "chooseInAgentPicker": "Agent の選択画面で選ぶ…",
       "effort": "推論レベル",
       "fast": "高速",
+      "code": "Code",
+      "codeMode": "Code Mode",
       "fastMode": "高速モード",
       "high": "高",
       "low": "低",

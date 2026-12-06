@@ -57,6 +57,26 @@ export function agentPickerChoiceSeeds(
   }
 }
 
+/** A saved setup (a bot's or an automation's) keeps only its own picks, never this client's
+ *  remembered Code Mode. */
+export function withoutRememberedCodeMode(
+  structured: AgentPickerEntry['structured']
+): AgentPickerEntry['structured'] {
+  const { [CLAUDE_CODE_MODE_OPTION_ID]: _remembered, ...options } = structured.options ?? {}
+  return { ...structured, options }
+}
+
+/** Lays this client's remembered Code Mode over a host's chat seeds, which never carry it. */
+export function withRememberedCodeMode(
+  host: AgentPickerEntry['structured'] | undefined,
+  agent: TuiAgent,
+  codeMode = false
+): AgentPickerEntry['structured'] | undefined {
+  return host && agent === 'claude' && codeMode
+    ? { ...host, options: { ...host.options, [CLAUDE_CODE_MODE_OPTION_ID]: 'true' } }
+    : host
+}
+
 export function usableAgentPickerDefaultSettings(
   value: unknown
 ): value is AgentPickerDefaultSettings {

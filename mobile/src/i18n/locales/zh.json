@@ -633,6 +633,8 @@
       "chooseInAgentPicker": "在智能体选择器中选择…",
       "effort": "推理强度",
       "fast": "快速",
+      "code": "Code",
+      "codeMode": "Code Mode",
       "fastMode": "快速模式",
       "high": "High",
       "low": "Low",

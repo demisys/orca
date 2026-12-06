@@ -47,7 +47,8 @@ function unclosedBlockOpenedAt(text: string, start: number): FencedBlock | null 
   return opened
 }
 
-/** One typed character (a dead key's too); paste, drop, undo and adopted drafts keep their text. */
+/** One typed character; paste, drop, undo and adopted drafts keep their text. An IME or dead key's
+ *  preedit is left alone too: splitting its paragraph would break the composition. */
 function typedOneCharacter(transactions: readonly Transaction[]): boolean {
   return (
     transactions.some((tr) => tr.docChanged) &&
@@ -55,7 +56,8 @@ function typedOneCharacter(transactions: readonly Transaction[]): boolean {
       (tr) =>
         isHistoryTransaction(tr) ||
         tr.getMeta('uiEvent') !== undefined ||
-        tr.getMeta('preventUpdate') === true
+        tr.getMeta('preventUpdate') === true ||
+        tr.getMeta('composition') !== undefined
     )
   )
 }

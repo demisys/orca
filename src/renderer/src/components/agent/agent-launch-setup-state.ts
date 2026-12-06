@@ -96,8 +96,12 @@ export function agentLaunchSetupState(
   const catalog = agentLaunchSetupCatalogState(entry, models, currentModel, draft.surface)
   const options = [
     ...agentPickerEntryOptions(entry, currentModel, draft.surface),
-    // A per-launch choice, so only this panel offers it, never the saved launch defaults.
-    ...(entry.agent === 'claude' && draft.surface === 'chat' && !entry.textGeneration
+    // A per-launch choice, so only this panel offers it, never the saved launch defaults; a bot's
+    // kept setup keeps only seedable picks, so it could never carry it.
+    ...(entry.agent === 'claude' &&
+    draft.surface === 'chat' &&
+    !entry.textGeneration &&
+    !entry.keptSetup
       ? [CLAUDE_CODE_MODE_OPTION]
       : [])
   ]

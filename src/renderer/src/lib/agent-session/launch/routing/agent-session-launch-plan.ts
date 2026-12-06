@@ -38,6 +38,7 @@ import type {
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { NativeChatLaunchPromptDelivery } from '../prompt/native-chat-launch-prompt-delivery'
 import type { StructuredAgentLaunchOptions } from '../structured-agent-session-launch-callers'
+import { withRememberedCodeMode } from '../remembered-code-mode'
 
 export type AgentLaunchSurface = 'chat' | 'terminal'
 
@@ -104,6 +105,10 @@ export type AgentSessionLaunchPlan = Readonly<AgentSessionLaunchVerdict> & {
 }
 
 function structuredLaunchOptions(verdict: AgentSessionLaunchVerdict): StructuredAgentLaunchOptions {
+  const launchOptions = withRememberedCodeMode(
+    verdict,
+    verdict.chatLaunchOptions ?? verdict.launchOptions
+  )
   return {
     requestId: verdict.requestId,
     ...(verdict.prompt !== undefined ? { prompt: verdict.prompt } : {}),
@@ -117,9 +122,7 @@ function structuredLaunchOptions(verdict: AgentSessionLaunchVerdict): Structured
     ...(verdict.promptKeptByCaller ? { promptKeptByCaller: true as const } : {}),
     ...(verdict.draftFromScope ? { draftFromScope: verdict.draftFromScope } : {}),
     ...(verdict.executionHostId ? { executionHostId: verdict.executionHostId } : {}),
-    ...(verdict.chatLaunchOptions !== undefined || verdict.launchOptions !== undefined
-      ? { launchOptions: verdict.chatLaunchOptions ?? verdict.launchOptions }
-      : {})
+    ...(launchOptions !== undefined ? { launchOptions } : {})
   }
 }
 

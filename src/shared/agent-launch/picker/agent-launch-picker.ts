@@ -6,7 +6,6 @@ import { agentPickerArgumentsKnown } from './agent-launch-picker-authority'
 
 import { agentPickerOptions } from './agent-launch-picker-catalog'
 import { projectAgentLaunchInputViews } from '../choices/agent-launch-profile'
-import { CLAUDE_CODE_MODE_OPTION_ID } from '../../agent-session/options/catalog-providers/claude-code-mode-option'
 import type { AgentChoicePatch, AgentDedicatedChoices } from '../choices/agent-launch-choices'
 import {
   reconcileAgentChoiceArgs,
@@ -141,24 +140,10 @@ export function editAgentPickerArguments(draft: AgentPickerDraft, text: string):
   return { ...draft, arguments: text || null }
 }
 
-/** Code Mode's remembered default lives only in this client, which no host seeds a create from,
- *  so a chat launch carries it unless the draft picked a value. */
-function chatLaunchOnlyDefaults(
-  draft: AgentPickerDraft,
-  entry: AgentPickerEntry | undefined
-): Record<string, string> {
-  const codeMode =
-    draft.surface === 'chat' ? entry?.structured.options?.[CLAUDE_CODE_MODE_OPTION_ID] : undefined
-  return codeMode ? { [CLAUDE_CODE_MODE_OPTION_ID]: codeMode } : {}
-}
-
 export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPickerEntry) {
   const authorized = !entry || agentPickerArgumentsKnown(entry, draft)
   const current = entry ? agentPickerPanelArguments(entry, draft) : undefined
-  const choices = {
-    ...draft.choices,
-    options: { ...chatLaunchOnlyDefaults(draft, entry), ...draft.choices.options }
-  }
+  const choices = { ...draft.choices, options: { ...draft.choices.options } }
   for (const occurrence of current?.context.occurrences ?? []) {
     if (!draft.literalKeys?.includes(occurrence.key)) {
       continue

@@ -974,6 +974,8 @@
       "chooseInAgentPicker": "에이전트 선택기에서 선택…",
       "effort": "추론 수준",
       "fast": "빠름",
+      "code": "Code",
+      "codeMode": "Code Mode",
       "fastMode": "빠른 모드",
       "high": "높음",
       "low": "낮음",

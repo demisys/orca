@@ -6,6 +6,7 @@ import {
 import { structuredAgentSessionCreateFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import type { StructuredAgentSessionCreateParams } from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import { CLAUDE_CODE_MODE_OPTION_ID } from '../../../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
 import {
   type StructuredLaunchState,
   notifyStructuredLaunchListeners
@@ -34,17 +35,23 @@ import { structuredAgentSessionDrawnValues } from '../../../../../shared/agent-s
 import { encodeStructuredAgentSessionOptionValue } from '../../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 
 /** Freeze what create carries once; later evidence must join this exact input.
- *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability. */
+ *  `hostTakesExplicitOptions`: the host advertises the create options-mode capability;
+ *  `hostTakesCodeMode`: it advertises Claude's launch-only Code Mode. */
 export function prepareStructuredLaunchCreateMessage(
   state: StructuredLaunchState,
-  hostTakesExplicitOptions: boolean
+  hostTakesExplicitOptions: boolean,
+  hostTakesCodeMode = false
 ): void {
   const { intent } = state
   if (intent.createPrepared) {
     return
   }
   if (!hostTakesExplicitOptions) {
-    omitStructuredLaunchPermissionMode(state)
+    omitStructuredLaunchOption(state, AGENT_CHAT_PERMISSION_MODE_OPTION_ID)
+  }
+  if (!hostTakesCodeMode) {
+    // A host without it refuses the key, so the chat starts without Code Mode rather than not at all.
+    omitStructuredLaunchOption(state, CLAUDE_CODE_MODE_OPTION_ID)
   }
   // Options without a model overlay the host's remembered model selection.
   const optionsMode: StructuredAgentSessionCreateParams['optionsMode'] =
@@ -97,14 +104,14 @@ export function prepareStructuredLaunchCreateMessage(
   notifyStructuredLaunchListeners(intent.sessionId)
 }
 
-/** Hosts before options-mode may refuse an action's mode (older permission tables): the chat takes
- *  the host's new-chat default, as a phone launch does, and no later setOption re-applies it. */
-function omitStructuredLaunchPermissionMode(state: StructuredLaunchState): void {
+/** Drops a launch option an older host may refuse (an action's permission mode, Code Mode): the
+ *  chat takes the host's new-chat default, as a phone launch does, and no later setOption re-applies it. */
+function omitStructuredLaunchOption(state: StructuredLaunchState, id: string): void {
   const explicit = state.intent.explicitLaunchOptions
-  if (explicit?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] === undefined) {
+  if (explicit?.[id] === undefined) {
     return
   }
-  const { [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: _omitted, ...rest } = explicit
+  const { [id]: _omitted, ...rest } = explicit
   const kept = Object.keys(rest).length ? rest : undefined
   state.intent.explicitLaunchOptions = kept
   state.selection = { ...state.selection, explicit: kept }
@@ -205,8 +212,8 @@ export function publishWithHeldOptions(
   state: StructuredLaunchState,
   created: Promise<StructuredAgentLaunchReceipt>
 ): Promise<StructuredAgentLaunchReceipt> {
-  state.intent.prepareCreate = (hostTakesExplicitOptions) =>
-    prepareStructuredLaunchCreateMessage(state, hostTakesExplicitOptions)
+  state.intent.prepareCreate = (hostTakesExplicitOptions, hostTakesCodeMode) =>
+    prepareStructuredLaunchCreateMessage(state, hostTakesExplicitOptions, hostTakesCodeMode)
   const publishing: Promise<StructuredAgentLaunchReceipt> = created
     .then((receipt) =>
       state.promise === publishing

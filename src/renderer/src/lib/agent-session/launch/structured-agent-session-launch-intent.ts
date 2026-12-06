@@ -43,7 +43,7 @@ export type StructuredAgentSessionLaunchIntent = {
   sendSkillsSupport?: boolean
   createMessageSupport?: boolean
   createPrepared?: true
-  prepareCreate?: (hostTakesExplicitOptions: boolean) => void
+  prepareCreate?: (hostTakesExplicitOptions: boolean, hostTakesCodeMode?: boolean) => void
   beforeCreate?: () => boolean
   createAfter?: Promise<StructuredAgentSessionCreateGate>
   surfaceAddress?: StructuredLaunchSurfaceAddress
