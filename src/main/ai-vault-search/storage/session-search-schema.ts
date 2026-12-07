@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS sessions(
   -- OpenCode sessions share a store path here; files.path holds the unique synthetic candidate.
   file_path TEXT NOT NULL,
   codex_home TEXT,
+  log_file_path TEXT,
   title TEXT NOT NULL,
   cwd TEXT,
   cwd_key TEXT,
@@ -206,18 +207,26 @@ export function openSessionSearchDatabase(path: string): SyncDatabase {
   })
 }
 
-/** Version 8 indexes predate the column; check under the write lock only when missing. */
+/** Check again under the write lock only when a version 8 index is missing columns. */
 export function addSessionSearchPrefixHashColumn(db: SyncDatabase): void {
-  const tableInfo = db.prepare('PRAGMA table_info(files)')
-  const hasColumn = (): boolean =>
-    tableInfo.all().some((column) => asRecord(column)?.name === 'prefix_hash')
-  if (hasColumn()) {
+  const additiveColumns = [
+    { table: 'files', column: 'prefix_hash' },
+    { table: 'sessions', column: 'log_file_path' }
+  ] as const
+  const hasColumn = ({ table, column }: (typeof additiveColumns)[number]): boolean =>
+    db
+      .prepare(`PRAGMA table_info(${table})`)
+      .all()
+      .some((entry) => asRecord(entry)?.name === column)
+  if (additiveColumns.every(hasColumn)) {
     return
   }
   db.exec('BEGIN IMMEDIATE')
   try {
-    if (!hasColumn()) {
-      db.exec('ALTER TABLE files ADD COLUMN prefix_hash TEXT')
+    for (const entry of additiveColumns) {
+      if (!hasColumn(entry)) {
+        db.exec(`ALTER TABLE ${entry.table} ADD COLUMN ${entry.column} TEXT`)
+      }
     }
     db.exec('COMMIT')
   } catch (error) {

@@ -64,6 +64,7 @@ export const AiVaultSearchSourceSchema = lazyZodSchema(() =>
   z.object({
     presence: z.enum(['present', 'unverifiable', 'missing']),
     filePath: z.string().optional(),
+    logFilePath: z.string().optional(),
     codexHome: z.string().optional()
   })
 )
