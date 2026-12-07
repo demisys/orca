@@ -131,8 +131,8 @@ export class SessionSearchEngine {
           incarnation
         )
       : null
+    const limit = resolveSessionSearchLimit(request.limit)
     if (frozen) {
-      const limit = resolveSessionSearchLimit(request.limit)
       const page = this.retrieval.hydrate(
         frozen.hits.slice(frozen.o, frozen.o + limit),
         retrievalScope
@@ -149,7 +149,6 @@ export class SessionSearchEngine {
         ? this.operatorOnly(split, retrievalScope)
         : this.text(plan, retrievalScope, sort, request)
 
-    const limit = resolveSessionSearchLimit(request.limit)
     const snapshot: SessionSearchRankedCursor = {
       v: 2,
       i: incarnation,
@@ -317,6 +316,7 @@ function sessionFields(
     sessionId: session.session_id,
     filePath: session.file_path,
     codexHome: session.codex_home,
+    ...(session.log_file_path ? { logFilePath: session.log_file_path } : {}),
     title: session.title,
     cwd: session.cwd,
     branch: session.branch,
