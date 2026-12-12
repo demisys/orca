@@ -22,6 +22,7 @@ export async function loadAcpLaunchMcpInputs(
     | 'botToolsOff'
     | 'directBridgedMcp'
     | 'ownMcpServers'
+    | 'ownMcpServerNames'
     | 'privateTempDirectory'
     | 'signIn'
     | 'launchAccount'
@@ -41,18 +42,16 @@ export async function loadAcpLaunchMcpInputs(
   }
 ): Promise<AcpLaunchMcpInputs> {
   const { cwd, env, envToDelete, inherited, launchedVersion } = input
+  const childEnv = childEnvironmentView(env, inherited, envToDelete)
   // The agent's own servers, which a same-named server from the host's list leaves running.
   const ownServers = basis.readOnly
     ? []
-    : ((await spec.ownMcpServers?.({
-        cwd,
-        env: childEnvironmentView(env, inherited, envToDelete),
-        version: launchedVersion
-      })) ?? [])
+    : ((await spec.ownMcpServers?.({ cwd, env: childEnv, version: launchedVersion })) ?? [])
+  const ownNames = (await spec.ownMcpServerNames?.(childEnv)) ?? []
   const tools = await deliverHostMcpServersBesideConfig(basis, spec.agent, {
     env,
     cwd,
-    also: ownServers.map((one) => one.name),
+    also: [...ownServers.map((one) => one.name), ...ownNames],
     hostOff: !!spec.botToolsOff,
     relays: acpSpecRelays(spec),
     directBridged: spec.directBridgedMcp === true

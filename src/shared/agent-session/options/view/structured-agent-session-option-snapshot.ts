@@ -268,9 +268,11 @@ export function structuredAgentSessionOptionSnapshot(
   const options = modelOptionSnapshot(state).map((option) =>
     state.fastModeRestricted && option.id === 'fastMode'
       ? { ...option, settable: false }
-      : option.id === 'model' && state.fallbackModel
-        ? withFallbackModel(option, state.fallbackModel, state.record.agent)
-        : option
+      : state.modelSetAtStart && ['model', 'effort'].includes(option.id) && !option.disabledReason
+        ? { ...option, settable: false, disabledReason: 'set-when-session-starts' as const }
+        : option.id === 'model' && state.fallbackModel
+          ? withFallbackModel(option, state.fallbackModel, state.record.agent)
+          : option
   )
   const interaction = structuredAgentSessionInteractionDescriptor(state)
   const codeMode = structuredAgentSessionCodeModeDescriptor(state)

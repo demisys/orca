@@ -65,6 +65,8 @@ export type StructuredAgentSessionOptionState = AgentSessionChildPermissionField
   interactionModeSupported?: boolean
   /** The chat runs in Claude Code's Code Mode, set at launch and shown, never picked. */
   codeMode?: true
+  /** The chat's agent session keeps its model and effort: shown, no longer picked. */
+  modelSetAtStart?: true
   reportedPermissionMode?: string | null
   permissionOwnSupported?: boolean | null
   reportedEffort?: string
@@ -182,7 +184,7 @@ export function applyStructuredAgentSessionOptions(
   }
   const installed = usesInstalledAgentModelCatalog(state.record.agent, launch.coherentCatalog)
   const keepCatalog = installed || result.modelsKnown === false
-  let answeredCatalog = structuredAgentSessionOptionCatalog(seed, result, state.record.agent)
+  let answeredCatalog = structuredAgentSessionOptionCatalog(seed, result, state)
   if (usesModelSpecificAcpEfforts(state.record.agent)) {
     answeredCatalog = {
       ...answeredCatalog,
@@ -215,6 +217,7 @@ export function applyStructuredAgentSessionOptions(
     acceptedInputsStale: undefined,
     interactionModeSupported: current.interactionMode !== undefined,
     codeMode: result.codeMode,
+    modelSetAtStart: result.modelSetAtStart,
     sessionNeverStarted: result.sessionNeverStarted,
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,
     fallbackModel: current.fallbackModel,

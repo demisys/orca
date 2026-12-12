@@ -1,10 +1,10 @@
 import { agentChoiceCliApply } from '../../../agent-launch/choices/agent-choice-cli-apply'
 import type { AgentSessionOptionCatalog, CatalogOption } from './agent-session-option-catalog-types'
 
-export const FREEHAND_EFFORT_LEVELS = ['none', 'low', 'medium', 'high', 'xhigh', 'max'] as const
+// Every model takes these; `none` only some, and elsewhere Freehand runs low in its place or refuses it.
+export const FREEHAND_EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 
 const FREEHAND_EFFORT_LABELS: Record<(typeof FREEHAND_EFFORT_LEVELS)[number], string> = {
-  none: 'None',
   low: 'Low',
   medium: 'Medium',
   high: 'High',
@@ -12,17 +12,21 @@ const FREEHAND_EFFORT_LABELS: Record<(typeof FREEHAND_EFFORT_LEVELS)[number], st
   max: 'Max'
 }
 
+export const FREEHAND_DEFAULT_EFFORT = 'high'
+
+export const FREEHAND_EFFORT_CHOICES = FREEHAND_EFFORT_LEVELS.map((value) => ({
+  value,
+  label: FREEHAND_EFFORT_LABELS[value]
+}))
+
 const FREEHAND_EFFORT: CatalogOption = {
   id: 'effort',
   label: 'Reasoning effort',
   category: 'thought_level',
   kind: {
     type: 'select',
-    choices: FREEHAND_EFFORT_LEVELS.map((value) => ({
-      value,
-      label: FREEHAND_EFFORT_LABELS[value]
-    })),
-    defaultValue: 'high'
+    choices: FREEHAND_EFFORT_CHOICES,
+    defaultValue: FREEHAND_DEFAULT_EFFORT
   },
   apply: {
     ...agentChoiceCliApply(

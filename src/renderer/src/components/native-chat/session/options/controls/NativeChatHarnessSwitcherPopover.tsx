@@ -23,11 +23,13 @@ import type {
   SessionOptionsCliUpdate,
   SessionOptionValue
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import { nativeChatSessionOptionDisabledReason } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import {
   sessionOptionsCliUpdateFromView,
   useNativeChatCliUpdate
 } from '../../../host-access/native-chat-cli-update'
 import type { NativeChatHarnessSwitchControl } from '../structured/use-native-chat-harness-switch'
+import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { HarnessPendingSwitchNotice } from './HarnessPendingSwitchNotice'
 import {
   NativeChatModelCliUpdatePrompt,
@@ -36,6 +38,7 @@ import {
 import { useHarnessSwitcherEntries } from './use-harness-switcher-entries'
 import {
   buildHarnessSwitcherChatEntries,
+  descriptorValue,
   harnessSwitcherValue,
   liveHarnessPick,
   switchModelLabel,
@@ -116,11 +119,14 @@ function HarnessSwitcherBody({
 }: NativeChatHarnessSwitcherPopoverProps & {
   entries: AgentPickerEntry[]
   paneAgent: Agent | undefined
-  onPaneChange: (agent: Agent) => void
+  onPaneChange: (agent: Agent | undefined) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const draftScope = useAgentPickerDraftScope()
+  // A refused pick remounts the picker on fresh drafts, so its rows show the running model again.
+  const [refusals, setRefusals] = useState(0)
+  const draftScope = useAgentPickerDraftScope(refusals)
   const { activeAgent, selectedAgent, pickedTargetSelection, unavailable, target } = harnessSwitch
+  const keptAgent = isTuiAgent(activeAgent) ? activeAgent : undefined
   const [searchQuery, setSearchQuery] = useState('')
   const hostName = useAppStateValue((state) =>
     unavailable
@@ -169,6 +175,12 @@ function HarnessSwitcherBody({
     [activeAgent, lockReason]
   )
   const live = useMemo(() => [model, ...options], [model, options])
+  // The running agent's session keeps its model, so its rows take no pick; say why under its pane.
+  const modelFixed = !model.settable && model.disabledReason === 'set-when-session-starts'
+  const fixedReason =
+    modelFixed && (paneAgent ?? selectedAgent) === activeAgent
+      ? nativeChatSessionOptionDisabledReason('set-when-session-starts', say)
+      : null
   const effort = options.find((row) => row.id === 'effort')
   const effortLevel =
     effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
@@ -192,7 +204,7 @@ function HarnessSwitcherBody({
   const openingAgent = agentPickerOpeningAgent(
     chatEntries,
     isTuiAgent(selectedAgent) ? selectedAgent : null,
-    isTuiAgent(activeAgent) ? activeAgent : undefined
+    keptAgent
   )
   const displayedAgent = paneAgent ?? openingAgent ?? activeAgent
   useEffect(() => {
@@ -258,6 +270,21 @@ function HarnessSwitcherBody({
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
     const picked = choices ? switchOptionsFromChoices(choices) : undefined
+    // A model or effort its session can't take leaves the picker open on the reason.
+    if (
+      modelFixed &&
+      live.some(
+        (row) =>
+          row.disabledReason === 'set-when-session-starts' &&
+          picked?.[row.id] &&
+          picked[row.id] !== descriptorValue(row)
+      )
+    ) {
+      lastSwitch.current = Promise.resolve(false)
+      setRefusals((count) => count + 1)
+      onPaneChange(keptAgent)
+      return
+    }
     // Applied once the pick is saved, so a refused one changes nothing.
     const writes = liveHarnessPick(picked, live)
     lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
@@ -269,9 +296,11 @@ function HarnessSwitcherBody({
   }
   return (
     <AgentLaunchPickerDropdown
+      key={refusals}
       entries={chatEntries}
       agent={isTuiAgent(selectedAgent) ? selectedAgent : null}
-      keptAgent={isTuiAgent(activeAgent) ? activeAgent : undefined}
+      keptAgent={keptAgent}
+      reopenOn={refusals > 0 ? keptAgent : undefined}
       value={value}
       draftScope={draftScope}
       disabled={harnessSwitch.switching || writing}
@@ -298,14 +327,17 @@ function HarnessSwitcherBody({
       footer={
         <>
           <HarnessPendingSwitchNotice harnessSwitch={harnessSwitch} onNotePick={onNotePick} />
-          {lockReason ? (
-            <div
-              role="status"
-              className="shrink-0 border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
-            >
-              {lockReason}
-            </div>
-          ) : null}
+          {[fixedReason, lockReason].map((reason) =>
+            reason ? (
+              <div
+                key={reason}
+                role="status"
+                className="shrink-0 border-t border-border px-2.5 py-1.5 text-xs text-muted-foreground"
+              >
+                {reason}
+              </div>
+            ) : null
+          )}
         </>
       }
     />
@@ -315,7 +347,7 @@ function HarnessSwitcherBody({
 function ObservedHarnessSwitcherBody(
   props: NativeChatHarnessSwitcherPopoverProps & {
     paneAgent: Agent | undefined
-    onPaneChange: (agent: Agent) => void
+    onPaneChange: (agent: Agent | undefined) => void
   }
 ): React.JSX.Element {
   const entries = useHarnessSwitcherEntries(props.harnessSwitch, props.paneAgent)

@@ -29,6 +29,9 @@ export type AgentSessionOptionsResult = {
   /** The chat launched in Claude Code's Code Mode, which it keeps for its life. Absent = off, or an
    *  older host. */
   codeMode?: true
+  /** The chat's agent session keeps the model and effort it was created with. Absent = both can
+   *  change, or an older host. */
+  modelSetAtStart?: true
   /** Fresh host observation; absent means an older host or unknown conversation. */
   sessionNeverStarted?: boolean
   /** Saved conversation on this execution host, resolved from the record's own account store. */

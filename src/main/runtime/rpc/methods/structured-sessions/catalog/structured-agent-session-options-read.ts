@@ -10,6 +10,7 @@ import { SHARE_BY_SESSION } from '../../../../../../shared/bots/bot-share-rpc-me
 import { withTimeout } from '../../../../../../shared/concurrency/promise-timeout-fallback'
 import { isFloatingWorkspaceSelector } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../../../../native-chat/agent-model-catalog/agent-model-catalog-listing-waiters'
+import { modelSetAtSessionStart } from '../../../../../native-chat/agent-session-wire/options/structured-agent-session-option-intent'
 import {
   requireInstalledStructuredHost,
   requireStructuredAgentAudience
@@ -120,7 +121,14 @@ export const STRUCTURED_AGENT_SESSION_OPTIONS_READ_METHODS = [
       const host = await requireInstalledStructuredHost(ctx, params.sessionId)
       const options = await host.readOptions(params.sessionId, { readsWithoutModel })
       const conversation = host.deps.store.getConversation(params.sessionId)
-      const result = { ...options, sessionNeverStarted: conversation?.neverStarted }
+      const result = {
+        ...options,
+        ...(conversation &&
+        modelSetAtSessionStart(conversation, conversation.ownerObservation.claimStatus)
+          ? { modelSetAtStart: true as const }
+          : {}),
+        sessionNeverStarted: conversation?.neverStarted
+      }
       if (result.current.model === undefined && !readsWithoutModel) {
         return {
           ...result,

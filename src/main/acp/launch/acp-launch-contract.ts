@@ -7,6 +7,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
+import type { AgentTrustPreset } from '../../agent-launch/trust/agent-trust-presets'
 import type { AcpSkillRootsLoader } from './acp-skill-roots'
 import type { AcpInstructionsDelivery } from './acp-instructions'
 import type {
@@ -35,15 +36,7 @@ export type AcpSessionCompactionRun = {
   signal: AbortSignal
 }
 
-/** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
-export type AcpSessionStoreLaunchFields = {
-  sessionId?: string
-  dataDirectory?: string
-  preparedDirectLoginRevision?: number
-  sessionStoreArgs?: readonly string[]
-  commitSessionMigration?: () => Promise<void>
-  discardSessionMigration?: () => Promise<void>
-}
+export type { AcpSessionStoreLaunchFields } from './acp-session-store-migration'
 
 export type {
   AcpConversationBackend,
@@ -132,13 +125,15 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
-  /** `model` is the chat's saved model, passed only to specs that launch with it; `additionalDirs`
-   *  are per-chat directories (such as the visuals scratch folder) granted on per-chat processes. */
+  /** `model` and `effort` are the chat's saved picks, passed only to specs that launch with them;
+   *  `additionalDirs` are per-chat directories (such as the visuals scratch folder) granted on
+   *  per-chat processes. */
   args(input: {
     fullAccess: boolean
     pluginDirs: readonly string[]
     additionalDirs?: readonly string[]
     model?: string
+    effort?: string
   }): string[]
   /** Filters user `agentDefaultArgs` down to flags compatible with this ACP server subcommand. */
   userLaunchArgs?(
@@ -154,8 +149,10 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): Promise<string | undefined>
-  /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
-  launchesWithModel?: true
+  /** The ACP model option cannot name every selection the CLI resolves, or the agent has none, so
+   *  the launch line of a chat with no conversation yet carries its saved model and effort.
+   *  `'always'`: every launch does, for an agent whose load ignores them and keeps the session's. */
+  launchesWithModel?: true | 'always'
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
   /** Process spawn working directory when the agent process must not start in the session's `cwd`. */
@@ -253,6 +250,9 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   skillRoots?: AcpSkillRootsLoader
   /** The agent's own MCP servers to pass at session open (for agents that omit or skip them in ACP). */
   ownMcpServers?: AcpOwnMcpServersLoader
+  /** Names of the servers the agent loads from a config of its own that Orca's MCP config reader
+   *  does not know; a same-named host-list server is left out, so the agent's own runs. */
+  ownMcpServerNames?(env: Readonly<Record<string, string>>): Promise<readonly string[]>
   /** Deliver synced host-list bridge entries directly at session open and silence the synced file bridges. */
   directBridgedMcp?: true
   /** Why a bot's own tools never reach this agent (its ACP server ignores a session's MCP servers):
@@ -306,6 +306,9 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   launchAccount?: AcpLaunchAccount
   /** Writes sessions it cannot delete into the user's own history, so it runs no naming tasks. */
   keepsEverySession?: true
+  /** The folder trust Orca writes before each chat start, under the terminal launches' setting and
+   *  rules, for an agent that leaves an undecided folder's files out and never asks over ACP. */
+  workspaceTrust?: AgentTrustPreset
   /** Lets an agent that keeps every session run naming tasks anyway, each on a home of its own in
    *  `folder`, which Orca removes with everything the agent kept there once the task's process
    *  exits. Null runs none for this chat. */
