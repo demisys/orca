@@ -6,6 +6,7 @@ import type {
 import type { AgentSessionOptionChoice } from '../../agent-session-wire'
 import type { AgentSessionOptionsResult } from '../protocol/agent-session-options-result'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
+import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
 import { usesModelSpecificAcpEfforts } from './agent-model-catalog-ownership'
 import { unlistedModelLabel } from './model-id-label'
 
@@ -111,7 +112,7 @@ export function discoveredModel(
 export function structuredAgentSessionOptionCatalog(
   seed: AgentSessionOptionCatalog,
   result: AgentSessionOptionsResult,
-  agent: AgentType
+  { record: { agent }, catalog }: Pick<StructuredAgentSessionOptionState, 'record' | 'catalog'>
 ): AgentSessionOptionCatalog {
   const models: CatalogModel[] = result.models.map((model) =>
     discoveredModel(model, result.fastModeSupport?.supported === true, agent)
@@ -119,7 +120,10 @@ export function structuredAgentSessionOptionCatalog(
   if (result.current.model && !models.some((model) => model.id === result.current.model)) {
     models.push({
       id: result.current.model,
-      label: unlistedModelLabel(agent, result.current.model),
+      // A session that lists no models (Freehand's) keeps the name its agent's own listing gave.
+      label:
+        catalog?.models.find((model) => model.id === result.current.model)?.label ??
+        unlistedModelLabel(agent, result.current.model),
       description: result.current.model,
       options: seed.unknownModelOptions ?? []
     })

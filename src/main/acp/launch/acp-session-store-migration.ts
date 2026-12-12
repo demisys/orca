@@ -1,7 +1,17 @@
 import { acpBeforeResumeReplacementReason } from './acp-conversation-backend-contract'
-import type { AcpLaunchSpec, AcpSessionStoreLaunchFields } from './acp-launch-contract'
+import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { AcpStructuredLaunch } from './acp-structured-launch-resolution'
 import type { AcpSessionStarted } from '../protocol/acp-session-setup'
+
+/** Per-chat session store fields carried on an ACP launch across preparation and spawn refresh. */
+export type AcpSessionStoreLaunchFields = {
+  sessionId?: string
+  dataDirectory?: string
+  preparedDirectLoginRevision?: number
+  sessionStoreArgs?: readonly string[]
+  commitSessionMigration?: () => Promise<void>
+  discardSessionMigration?: () => Promise<void>
+}
 
 export type AcpSessionMigrationLaunch = AcpSessionStoreLaunchFields & {
   spec: { conversationBackend?: AcpLaunchSpec['conversationBackend'] }

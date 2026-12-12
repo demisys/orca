@@ -27,6 +27,7 @@ import type { SavedProviderTurnReads } from '../../../native-chat/agent-session-
 import { createAcpAgentConnection } from '../../../acp/process/acp-agent-connection'
 import { createOpenCodeAcpConnection } from '../../../opencode/acp/opencode-acp-connection'
 import { acpStructuredLaunchPart } from '../../../acp/launch/acp-structured-launch-resolution'
+import { withAcpWorkspaceTrust } from '../../../acp/launch/acp-structured-workspace-trust'
 import { AcpStructuredSessionAdapter } from '../../../acp/session/acp-structured-session-adapter'
 import { PI_RPC_RUNTIME_REGISTRATION } from '../../../pi/rpc-runtime-registration'
 import {
@@ -228,7 +229,11 @@ function createAcpAdapter(
             })
           }
         : {}),
-      resolveLaunch: composeStructuredLaunch(definition, sources, part),
+      resolveLaunch: composeStructuredLaunch(
+        definition,
+        sources,
+        withAcpWorkspaceTrust(spec, part, deps.workspaceTrust)
+      ),
       readLaunch: composeStructuredLaunchRead(definition, sources, part),
       dataDirectory: deps.stateDirectory,
       resolveLaunchArgs: () => deps.resolveLaunchArgs(spec.agent),

@@ -24,6 +24,8 @@ import {
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { queuedPickApprovalRefusal } from '../operations/structured-agent-session-provider-handoff'
 import { CLAUDE_CODE_MODE_OPTION_ID } from '../../../../shared/agent-session/options/catalog-providers/claude-code-mode-option'
+import { keepsSessionStartModel } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
 /** Whether a chat's record holds a launch-only Code Mode that its agent honors. */
 export function launchedInCodeMode(
@@ -33,6 +35,18 @@ export function launchedInCodeMode(
   return (
     stored[CLAUDE_CODE_MODE_OPTION_ID] === 'true' &&
     definition?.restingOptions.acceptsLaunchOnlyKey?.(CLAUDE_CODE_MODE_OPTION_ID) === true
+  )
+}
+
+/** Whether a chat's agent session exists, or is starting, and keeps the model and effort it was
+ *  created with. A start in flight counts: its launch line is built before the session is known. */
+export function modelSetAtSessionStart(
+  record: Pick<AgentSessionRecord, 'provider' | 'providerHandleChain'>,
+  claimStatus: AgentSessionRecord['lease']['claimStatus']
+): boolean {
+  return (
+    keepsSessionStartModel(record.provider) &&
+    (record.providerHandleChain.length > 0 || claimStatus !== 'released')
   )
 }
 
@@ -133,6 +147,21 @@ export async function recordStructuredAgentSessionOptionIntent(
   }
   if (!reader.readsWithoutModel && input.key === 'model' && input.value === '') {
     return { ok: true, value: { key: input.key, value: input.value, options: {} } }
+  }
+  if (
+    (input.key === 'model' || input.key === 'effort') &&
+    modelSetAtSessionStart(record, record.lease.claimStatus) &&
+    record.options?.[input.key] !== input.value
+  ) {
+    const agentName = tuiAgentDisplayName(record.provider) ?? record.provider
+    return {
+      ok: false,
+      refusal: refuse(
+        'agent_session_operation_invalid',
+        { reason: 'optionRejected' },
+        `${agentName} keeps the model and effort this chat started with. Start a new chat to use another.`
+      )
+    }
   }
   let options: Readonly<Record<string, string>>
   if (input.key === AGENT_CHAT_PERMISSION_MODE_OPTION_ID) {

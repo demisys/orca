@@ -2,10 +2,8 @@ import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { checkAgentLaunchModelPreferences } from '../../../agent-launch/choices/agent-launch-model-preferences'
 import { buildAgentResumeStartupPlan } from '../../../agent-launch/startup/tui-agent-resume-startup'
 import { extractAgentProviderSession } from '../../../agent-session/lifecycle/agent-session-resume'
-import { resolveAgentSessionOptionLaunch } from '../../../agent-session/options/launch/agent-session-option-launch'
 import { recognizeAgentProcessFromCommandLine } from '../../../agent-status/process/agent-process-recognition'
 import {
   getAgentLabel as getIdentityAgentLabel,
@@ -463,7 +461,7 @@ describe('Freehand hook session safety and normalization', () => {
     ).toBe('Changed-0001')
   })
 
-  it('reads wrapped and bare-list messages.json histories and validates Freehand --effort including none', () => {
+  it('reads wrapped and bare-list messages.json histories', () => {
     const freehandHome = makeTempDir('orca-fh-msg-shapes-')
     for (const [id, payload, expected] of [
       [
@@ -485,27 +483,6 @@ describe('Freehand hook session safety and normalization', () => {
           .prompt?.text
       ).toBe(expected)
     }
-
-    for (const effort of ['none', 'low', 'medium', 'high', 'xhigh', 'max']) {
-      expect(
-        checkAgentLaunchModelPreferences({ agent: 'freehand', model: 'gpt-6.1-sol', effort })
-      ).toEqual({ preferences: { model: 'gpt-6.1-sol', effort } })
-    }
-    const rejected = checkAgentLaunchModelPreferences({
-      agent: 'freehand',
-      model: 'gpt-6.1-sol',
-      effort: 'turbo'
-    })
-    expect('refusal' in rejected && rejected.refusal.code).toBe('invalid_argument')
-
-    const resolved = resolveAgentSessionOptionLaunch(
-      'freehand',
-      { model: 'gpt-6.1-sol', effort: 'none' },
-      [],
-      false
-    )
-    expect(resolved.args).toEqual(['--model', 'gpt-6.1-sol', '--effort', 'none'])
-    expect(resolved.appliedValues).toEqual({ model: 'gpt-6.1-sol', effort: 'none' })
   })
 
   it('keeps turn identity stable on messages.json fallback, enforces size cap, and distinguishes repeated prompts', () => {

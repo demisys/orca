@@ -273,12 +273,15 @@ export function acpStructuredLaunchPart(
     )
     const head = agentSessionProviderHandleChainHead(record.providerHandleChain)
     // A load restores the conversation's own model, and a stale role there would stop the agent
-    // before it opens; resumed chats apply their model through the session instead.
-    const model = spec.launchesWithModel && !head ? record.options?.model : undefined
+    // before it opens; resumed chats apply their model through the session instead. An 'always'
+    // agent ignores both on a load, so a session made in place of a lost one still gets them.
+    const carriesPicks = spec.launchesWithModel === 'always' || (spec.launchesWithModel && !head)
+    const picks = carriesPicks ? record.options : undefined
+    const { model, effort } = picks ?? {}
+    const pluginDirs = skill?.pluginDirs ?? []
     const visualsPack = acpVisualsLaunch(spec, instructions, visualsLoaded)
-    const { cliDirs: additionalDirs } = visualsPack
     const args = [
-      ...spec.args({ fullAccess, pluginDirs: skill?.pluginDirs ?? [], additionalDirs, model }),
+      ...spec.args({ fullAccess, pluginDirs, additionalDirs: visualsPack.cliDirs, model, effort }),
       ...userArgs,
       ...(skill?.args ?? []),
       ...(instructions?.args ?? [])

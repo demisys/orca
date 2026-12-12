@@ -51,6 +51,8 @@ export type AgentLaunchPickerDropdownProps = {
   agent: Agent | null
   /** The agent already running, which the picker opens on and keeps listed though no row is ready. */
   keptAgent?: Agent
+  /** Remounted to drop a pick the form refused: the pane to show again, with the search focused. */
+  reopenOn?: Agent
   value?: AgentPickerDraft
   draftForEntry?: (entry: AgentPickerEntry) => AgentPickerDraft
   draftScope: AgentPickerDraftOwner
@@ -93,8 +95,8 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const underChoices = props.choices?.filter((choice) => !choice.leading)
   const leadingRows = useRef<HTMLDivElement>(null)
   useRetiredAgentPickerDrafts(entries, draftScope, 'select')
-  const [paneAgent, setPaneAgent] = useState<Agent | null>(() =>
-    agentPickerOpeningAgent(entries, agent, props.keptAgent)
+  const [paneAgent, setPaneAgent] = useState<Agent | null>(
+    () => props.reopenOn ?? agentPickerOpeningAgent(entries, agent, props.keptAgent)
   )
   // Carries a cross-agent search pick into the newly mounted pane so async form writes can't show a stale model.
   const [searchPick, setSearchPick] = useState<AgentPickerDraft>()
@@ -109,6 +111,7 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
   const [matchingAgents, setMatchingAgents] = useState<readonly string[]>([])
   const scrollReveal = useScrollRevealScrollbar()
   const refocusSearch = useRef(false)
+  const reopened = useRef(props.reopenOn !== undefined)
   const pane: AgentPickerEntry | undefined =
     entries.find((entry) => entry.agent === paneAgent) ??
     entries.find((entry) => entry.rows.some(agentMenuRowReady)) ??
@@ -123,6 +126,16 @@ export function AgentLaunchPickerDropdown(props: AgentLaunchPickerDropdownProps)
       ?.querySelector<HTMLInputElement>('[cmdk-input]')
       ?.focus({ preventScroll: true })
   }, [pane?.agent, railPane.searchSlot])
+  // A reopened picker's search exists only once the rail's slot does.
+  useEffect(() => {
+    if (!reopened.current || !railPane.searchSlot) {
+      return
+    }
+    reopened.current = false
+    railPane.searchSlot
+      .querySelector<HTMLInputElement>('[cmdk-input]')
+      ?.focus({ preventScroll: true })
+  }, [railPane.searchSlot])
   if (!pane) {
     if (!props.selectAgentOnTab) {
       return null

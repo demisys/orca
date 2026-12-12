@@ -58,7 +58,7 @@ export function switchModelLabel(
 // What a pick carries; other live rows (permission, mode) keep their own controls.
 const PICKED_IDS = new Set(['model', 'effort', 'fastMode', 'serviceTier'])
 
-const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
+export const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'
     ? String(row.kind.currentValue)
     : (row.fallbackModel ?? row.kind.currentValue)

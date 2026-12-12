@@ -6,6 +6,7 @@ import {
   type AgentTrustLaunchContext,
   type AgentTrustSpawnFields
 } from './agent-workspace-trust'
+import type { AgentTrustPreset } from './agent-trust-presets'
 import { AGENT_TRUST_KEYED_BY_START_FOLDER } from './execution-host-workspace-trust'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { AgentSessionExecutionLocation } from '../../../shared/agent-session/lifecycle/agent-session-record'
@@ -119,9 +120,10 @@ export function applyAgentWorkspaceTrustToSpawn(
 }
 
 /** Chats start their agent without a trust prompt: read-only Codex chats need folder trust to load
- *  .codex config, and Claude Chat drops a folder's .claude/settings.json allow rules without it. */
+ *  .codex config, Claude Chat drops a folder's .claude/settings.json allow rules without it, and
+ *  an ACP agent that names a preset (`AcpLaunchSpec.workspaceTrust`) never asks. */
 export async function applyStructuredChatWorkspaceTrust(
-  preset: 'claude' | 'codex',
+  preset: AgentTrustPreset,
   args: {
     workspacePath: string
     launchEnv: Record<string, string | undefined>
