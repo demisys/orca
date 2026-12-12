@@ -12,7 +12,7 @@ export function VimStatusBar({
   getFileText
 }: {
   editor: editor.IStandaloneCodeEditor
-  onSave: (content: string) => void
+  onSave: (content: string) => void | Promise<boolean>
   /** The file text `:w` saves, as Ctrl+S reads it; defaults to the editor model's text. */
   getFileText?: () => string
 }): React.JSX.Element | null {
@@ -22,9 +22,7 @@ export function VimStatusBar({
   const statusRef = useRef<HTMLDivElement>(null)
   const save = useEffectEvent(() => {
     const model = editor.getModel()
-    if (model) {
-      onSave(getFileText ? getFileText() : getModelText(model))
-    }
+    return model ? onSave(getFileText ? getFileText() : getModelText(model)) : undefined
   })
 
   useLayoutEffect(() => {

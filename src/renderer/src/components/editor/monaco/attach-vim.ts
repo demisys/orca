@@ -1,10 +1,19 @@
 import type { editor } from 'monaco-editor'
 import { StatusBar, VimMode } from 'monaco-vim'
+import { defineVimExCommands, type VimApi } from './vim-ex-commands'
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: monaco-vim 0.4.4 hangs CodeMirror's Vim API on the adapter class at import; its published types omit it.
+const vimApi = (VimMode as unknown as { Vim?: VimApi }).Vim
+// Once per process: Ex commands live on that one Vim, and each runs in the adapter that typed it.
+if (vimApi) {
+  defineVimExCommands(vimApi)
+}
 
 export function attachVim(
   editor: editor.IStandaloneCodeEditor,
   status: HTMLElement,
-  save: () => void
+  /** `:w` runs it; `:wq` and `:x` close the tab only when it resolves `true`. */
+  save: () => unknown
 ): () => void {
   // The bundled initializer refocuses the editor on disposal, even from another pane.
   const bar = new StatusBar(status, editor)

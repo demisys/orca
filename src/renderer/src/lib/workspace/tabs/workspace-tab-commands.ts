@@ -124,6 +124,16 @@ function resolveCloseTarget(
   return null
 }
 
+/** The tab a targetless close acts on, for callers that must inspect it before closing. */
+export function focusedWorkspaceTab(): { worktreeId: string; tab: Tab } | null {
+  const state = useAppStore.getState()
+  const worktreeId = isFloatingWorkspacePanelFocused()
+    ? FLOATING_TERMINAL_WORKTREE_ID
+    : state.activeWorktreeId
+  const tab = worktreeId ? resolveActiveTab(state, worktreeId) : null
+  return worktreeId && tab ? { worktreeId, tab } : null
+}
+
 // A split landing has no tab to close, so Close collapses the pane.
 function closeFocusedSplitLanding(state: TabState, worktreeId: string | null): boolean {
   const group = findFocusedSplitLandingGroup(state, worktreeId)
