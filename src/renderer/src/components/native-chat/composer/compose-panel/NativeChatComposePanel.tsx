@@ -7,6 +7,8 @@ import {
   type JSONContent
 } from '@tiptap/react'
 import { X } from 'lucide-react'
+import 'katex/dist/katex.min.css'
+import '@/assets/rich-markdown-editor.css'
 import { isNodeEmpty } from '@tiptap/core'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
