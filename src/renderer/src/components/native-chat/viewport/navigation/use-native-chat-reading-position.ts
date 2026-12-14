@@ -28,6 +28,17 @@ export function hasNativeChatReadingPosition(tab: NativeChatViewTab, key: string
   return readNativeChatViewMemory(tab, positionMemoryKey(key)) !== undefined
 }
 
+// Skip entire message subtrees (including nested tool runs) on the per-frame bookmark read.
+function* transcriptRows(container: HTMLElement): Iterable<HTMLElement> {
+  const transcript = container.querySelector('[data-native-chat-window]')
+  for (const row of transcript?.children ?? []) {
+    if (row instanceof HTMLElement && row.hasAttribute('data-index')) {
+      yield row
+    }
+  }
+  yield* container.querySelectorAll<HTMLElement>('[data-native-chat-waiting-index]')
+}
+
 /**
  * The first row reaching below the viewport's top, by its message, and how far the reader is into it: a transcript
  * row, or a waiting message drawn after them. A reader past every row is held by the last one, further in.
@@ -40,10 +51,7 @@ function readingPositionOf(
   const top = container.getBoundingClientRect().top
   let anchor: HTMLElement | null = null
   let anchorTop = 0
-  // Only the transcript's own rows: tool runs index their members with `data-index` too.
-  for (const row of container.querySelectorAll<HTMLElement>(
-    '[data-native-chat-window] > [data-index], [data-native-chat-waiting-index]'
-  )) {
+  for (const row of transcriptRows(container)) {
     anchor = row
     const bounds = row.getBoundingClientRect()
     anchorTop = bounds.top

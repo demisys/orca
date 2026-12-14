@@ -1,8 +1,15 @@
 // Virtualizer owns row anchoring (the fallback anchor covers rows it drops); scroll hook owns follow intent. Use container coordinates and never reattach a parked reader from geometry alone.
 
 import { stageBesideStreamedText } from '../../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { elementScroll, useVirtualizer } from '@tanstack/react-virtual'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import {
+  elementScroll,
+  observeElementOffset,
+  useVirtualizer,
+  type VirtualItem
+} from '@tanstack/react-virtual'
+import { isCurrentPlatformIosWeb } from '@/app-shell/platform/ios-web-platform'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
   NATIVE_CHAT_ROW_GAP_PX,
@@ -34,6 +41,25 @@ import { geometryOf, type ScrollGeometry } from '../scroll/native-chat-autoscrol
 export const NATIVE_CHAT_WINDOW_OVERSCAN = 6
 
 const FALLBACK_ROW_PX = 48
+
+// TanStack holds scroll writes during WebKit gestures; the shifted rows must commit before paint.
+const WEBKIT_HOLDS_SCROLL_WRITES =
+  isCurrentPlatformIosWeb() ||
+  (typeof navigator !== 'undefined' &&
+    navigator.userAgent.includes('AppleWebKit') &&
+    !/Chrome|Chromium|Android/.test(navigator.userAgent))
+
+function coversViewport(
+  rows: readonly VirtualItem[],
+  count: number,
+  top: number,
+  bottom: number
+): boolean {
+  const first = rows.findLastIndex((row) => row.index === 0 || row.start <= top)
+  const last = rows.findIndex((row) => row.index === count - 1 || row.end >= bottom)
+  // Pinned rows can bracket the viewport without mounting the rows in between.
+  return first !== -1 && last >= first && rows[last].index - rows[first].index === last - first
+}
 
 export function useNativeChatTranscriptWindow({
   scrollRef,
@@ -67,7 +93,6 @@ export function useNativeChatTranscriptWindow({
     programmaticScrollMarks,
     scrollOffset: virtualizerScrollOffset
   })
-  const readerTakeoverFrameRef = useRef<number | null>(null)
   // Keep measured offsets through content-only growth to preserve the end anchor; rebuild only on structural changes.
   // Encoded only when the slots change: scroll and range renders reuse it.
   const keySlots = stageBesideStreamedText(slots)
@@ -99,6 +124,7 @@ export function useNativeChatTranscriptWindow({
     typography.spacingScale,
     transcriptKey
   )
+  const mountedRows = useRef<readonly VirtualItem[]>([])
   // Keep offscreen sizes as estimates through reflows; ResizeObserver refreshes mounted rows.
   const virtualizer = useVirtualizer({
     count: slots.length,
@@ -109,6 +135,20 @@ export function useNativeChatTranscriptWindow({
     measureElement: measureNativeChatRowElement,
     rangeExtractor: windowRange.rangeExtractor,
     overscan: NATIVE_CHAT_WINDOW_OVERSCAN,
+    // Let React batch overscan updates, but fill a jump beyond the mounted rows before paint.
+    useFlushSync: WEBKIT_HOLDS_SCROLL_WRITES,
+    observeElementOffset: WEBKIT_HOLDS_SCROLL_WRITES
+      ? observeElementOffset
+      : (instance, onOffset) =>
+          observeElementOffset(instance, (offset, scrolling) => {
+            const bottom = offset + (instance.scrollRect?.height ?? 0)
+            const { count } = instance.options
+            if (scrolling && !coversViewport(mountedRows.current, count, offset, bottom)) {
+              flushSync(() => onOffset(offset, scrolling))
+            } else {
+              onOffset(offset, scrolling)
+            }
+          }),
     gap: scaledGapPx,
     scrollMargin,
     scrollPaddingStart: jumpDrawnAbovePx, // A jump's row drawn above its top lands by its first line.
@@ -138,6 +178,9 @@ export function useNativeChatTranscriptWindow({
     isVisible && !unfoldedForFind && revealIndex < 0
   )
   useLayoutEffect(() => {
+    mountedRows.current = virtualItems
+  }, [virtualItems])
+  useLayoutEffect(() => {
     virtualizerScrollOffset.current = () => virtualizer.scrollOffset
   }, [virtualizer])
   useNativeChatKeptRowSizesEffects({
@@ -147,13 +190,6 @@ export function useNativeChatTranscriptWindow({
     virtualizer,
     virtualItems
   })
-  const finishReaderTakeover = useCallback(() => {
-    if (readerTakeoverFrameRef.current !== null) {
-      window.cancelAnimationFrame(readerTakeoverFrameRef.current)
-      readerTakeoverFrameRef.current = null
-    }
-  }, [])
-  useEffect(() => finishReaderTakeover, [finishReaderTakeover])
 
   useNativeChatRetiredMeasurements({ itemKeys, virtualizer, transcriptKey })
 
@@ -161,13 +197,13 @@ export function useNativeChatTranscriptWindow({
     alignToViewportTop,
     isAlignPending,
     endAlign,
+    cancelScroll,
     isAlignHeld,
     pinsEndGrowth,
     releaseEndPin
   } = useNativeChatViewportAlign({
     scrollRef,
     virtualizer,
-    finishReaderTakeover,
     programmaticScrollMarks,
     holdJumpDrawnAbove: setJumpDrawnAbovePx,
     itemKeys,
@@ -208,7 +244,6 @@ export function useNativeChatTranscriptWindow({
     if (!isVisible || !container) {
       return
     }
-    finishReaderTakeover()
     endAlign()
     // Without windowed rows the virtualizer sees zero height, but unwindowed failure rows may still fill the container.
     if (virtualizer.scrollElement && slots.length > 0) {
@@ -221,15 +256,7 @@ export function useNativeChatTranscriptWindow({
     if (container.scrollTop !== previous) {
       programmaticScrollMarks.mark(container.scrollTop)
     }
-  }, [
-    endAlign,
-    finishReaderTakeover,
-    isVisible,
-    programmaticScrollMarks,
-    scrollRef,
-    slots.length,
-    virtualizer
-  ])
+  }, [endAlign, isVisible, programmaticScrollMarks, scrollRef, slots.length, virtualizer])
 
   const restoreScrollOffset = useCallback(
     (offset: number) => {
@@ -237,7 +264,6 @@ export function useNativeChatTranscriptWindow({
       if (!isVisible || !container) {
         return
       }
-      finishReaderTakeover()
       endAlign()
       if (virtualizer.scrollElement) {
         virtualizer.scrollToOffset(offset, { behavior: 'auto' })
@@ -249,7 +275,7 @@ export function useNativeChatTranscriptWindow({
         programmaticScrollMarks.mark(container.scrollTop)
       }
     },
-    [endAlign, finishReaderTakeover, isVisible, programmaticScrollMarks, scrollRef, virtualizer]
+    [endAlign, isVisible, programmaticScrollMarks, scrollRef, virtualizer]
   )
 
   const consumeProgrammaticScroll = useCallback(
@@ -267,35 +293,12 @@ export function useNativeChatTranscriptWindow({
     [programmaticScrollMarks, scrollRef]
   )
 
-  const reconcileReaderScroll = useCallback(
-    (isTakingOver: boolean) => {
-      const container = scrollRef.current
-      if (
-        !container ||
-        !virtualizer.scrollElement ||
-        (!isTakingOver && readerTakeoverFrameRef.current === null)
-      ) {
-        return
-      }
-      endAlign()
-      virtualizer.scrollToOffset(container.scrollTop, { behavior: 'auto' })
-      if (readerTakeoverFrameRef.current !== null) {
-        return
-      }
-      // Rebase applies next frame; replace its target until then so every takeover gesture wins.
-      readerTakeoverFrameRef.current = window.requestAnimationFrame(() => {
-        readerTakeoverFrameRef.current = null
-      })
-    },
-    [endAlign, scrollRef, virtualizer]
-  )
-
   // Release the virtualizer’s held jump target so later measurements cannot undo reader movement.
   const cancelAlign = useCallback(() => {
     if (isAlignHeld()) {
-      reconcileReaderScroll(true)
+      cancelScroll()
     }
-  }, [isAlignHeld, reconcileReaderScroll])
+  }, [isAlignHeld, cancelScroll])
   const restoreFindAnchor = useNativeChatRestoreFindAnchor({
     slots: keySlots,
     scrollRef,
@@ -325,7 +328,7 @@ export function useNativeChatTranscriptWindow({
     markProgrammaticScroll: programmaticScrollMarks.mark,
     consumeProgrammaticScroll,
     takePendingApplicationGeometry,
-    reconcileReaderScroll,
+    reconcileReaderScroll: cancelScroll,
     restoreFindAnchor,
     unfoldedForFind
   }

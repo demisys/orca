@@ -25,8 +25,8 @@ export type NativeChatTranscriptWindow = {
   consumeProgrammaticScroll: (event: Event) => boolean
   /** Latest geometry written by the virtualizer's scroll adapter before its scroll event arrives. */
   takePendingApplicationGeometry: () => ScrollGeometry | null
-  /** Rebase a pending end reconcile while the reader takes over this frame. */
-  reconcileReaderScroll: (isTakingOver: boolean) => void
+  /** Cancel any pending scroll target when the reader takes over. */
+  reconcileReaderScroll: () => void
   /** Put the reader back on a message after Find folds or unfolds the transcript. */
   restoreFindAnchor: (messageId: string, offset: number) => void
   unfoldedForFind: boolean

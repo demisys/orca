@@ -175,8 +175,10 @@ export function useNativeChatTranscriptSlots({
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
   const foldedRequestMail = useBotRequestFoldedMail(botChat ? structureRows : undefined)
-  const liveTurnHasRows = useMemo(
+  const canDiscloseReasoning = draws && thinking && !stopping && retry === null && working
+  const hasLiveReasoningRows = useMemo(
     () =>
+      canDiscloseReasoning &&
       structureRows.some((message, index) =>
         isNativeChatRowInLiveWorkingTurn(
           turnKeys[index],
@@ -185,11 +187,10 @@ export function useNativeChatTranscriptSlots({
           unresolvedRowIds?.has(message.id)
         )
       ),
-    [structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds]
+    [canDiscloseReasoning, structureRows, turnKeys, liveTurnKey, working, unresolvedRowIds]
   )
   // Only depend on live messages when the activity line actually discloses live reasoning, so prose streaming frames keep liveLine referentially stable.
-  const liveReasoningMessages =
-    draws && thinking && !stopping && retry === null && liveTurnHasRows ? messages : NO_ROWS
+  const liveReasoningMessages = hasLiveReasoningRows ? messages : NO_ROWS
   const liveLine = useMemo(
     () =>
       nativeChatLiveLine({

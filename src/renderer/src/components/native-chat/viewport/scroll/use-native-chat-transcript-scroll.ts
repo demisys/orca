@@ -87,8 +87,8 @@ export function useNativeChatTranscriptScroll({
     if (element) {
       previousDistanceFromEndRef.current = distanceFromBottom(geometryOf(element))
     }
-    // Replace a pending virtualizer target before the browser applies the gesture.
-    reconcileReaderScroll(true)
+    // Cancel a pending virtualizer target before the browser applies the gesture.
+    reconcileReaderScroll()
     syncScrollState()
   }, [onLeaveEnd, reconcileReaderScroll, scrollRef, syncScrollState])
 
@@ -148,7 +148,6 @@ export function useNativeChatTranscriptScroll({
         clearForwardedScroll()
         onLeaveEnd?.()
       }
-      reconcileReaderScroll(false)
       previousDistanceFromEndRef.current = distanceFromBottom(geometry)
       syncScrollState(geometry)
       if (readerReturn.readerReturned(geometry, programmatic)) {
@@ -172,7 +171,6 @@ export function useNativeChatTranscriptScroll({
       onLeaveEnd,
       onReturnToEnd,
       readerReturn,
-      reconcileReaderScroll,
       scrollRef,
       scrollToEndWhenMeasurable,
       syncScrollState,
