@@ -17,6 +17,7 @@ import {
   type MobilePalette
 } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
+import { MobileNativeChatContextChart } from './MobileNativeChatContextChart'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
 /** Below this share used, context is not worth a line in the composer. */
@@ -133,16 +134,21 @@ export function MobileNativeChatContextSection({
         <ListRow
           key="usage"
           title={t('chat.contextUsage.used', '{{percent}}% used', {
-            percent: String(Math.round(filled))
+            percent: String(Math.round(usage.percentage))
           })}
           detail={
-            <View style={styles.track}>
-              <View
-                style={[
-                  styles.fill,
-                  { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
-                ]}
-              />
+            <View>
+              <View style={styles.track}>
+                <View
+                  style={[
+                    styles.fill,
+                    { width: `${filled}%`, backgroundColor: contextTint(usage.percentage, colors) }
+                  ]}
+                />
+              </View>
+              {usage.history && usage.history.length > 1 ? (
+                <MobileNativeChatContextChart history={usage.history} />
+              ) : null}
             </View>
           }
         />

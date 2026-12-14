@@ -1,5 +1,7 @@
 // Agent modules declare definitions; the runtime registry owns shared lookup instead of agent-name branches.
 
+import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentSessionCapabilities } from '../../../../shared/agent-session/capabilities/agent-session-capabilities'
 import type { AgentSessionStoredAgent } from '../../../../shared/agent-session/lifecycle/records/agent-session-stored-agent'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -19,6 +21,10 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   capabilities: AgentSessionCapabilities
   /** Starts queue-only until the running agent advertises its steering command. */
   liveSteerCommand?: true
+  /** Read usage from the provider instead of turn rows when its protocol has no usage events. */
+  readContextUsage?: (
+    record: AgentSessionConversationView
+  ) => Promise<AgentSessionOptionsResult['contextUsage']>
   /** Every start gives the agent its session's current standing instructions, a reopened
    *  conversation included; otherwise a reopened one keeps those it began with. */
   instructionsEachStart: boolean

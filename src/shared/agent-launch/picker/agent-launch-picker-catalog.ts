@@ -39,10 +39,16 @@ export function agentPickerOptions(
 }
 
 export function agentPickerEntryOptions(
-  entry: ModelMenuEntry & Pick<AgentPickerEntry, 'terminal'>,
+  entry: ModelMenuEntry & Pick<AgentPickerEntry, 'terminal' | 'liveEffortSelect'>,
   model: string | undefined,
   surface: AgentPickerSurface
 ): CatalogOption[] {
+  if (surface === 'chat' && entry.liveEffortSelect) {
+    const effort = entry.liveEffortSelect
+    return agentPickerOptions(entry.agent, model, surface).map((option) =>
+      option.id === 'effort' ? { ...option, kind: { type: 'select', ...effort } } : option
+    )
+  }
   if (entry.textGeneration) {
     const live = agentPickerModels(entry).find((row) => row.id === (model ?? entry.terminal.model))
     return live?.efforts.length

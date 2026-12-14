@@ -1,3 +1,4 @@
+import { readStructuredSessionContext } from './structured-agent-session-context'
 import { readAcpForkSupport } from '../../../acp/capabilities/acp-fork-support'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { structuredAgentSessionCatalogScopeOwned } from './structured-agent-session-catalog-reads'
@@ -13,7 +14,6 @@ import {
   type StructuredAgentSessionOptionsReader
 } from './structured-agent-session-resting-options'
 
-import { structuredAgentSessionThreadGoalReport } from '../operations/structured-agent-session-thread-goal'
 // Saved choices, catalog defaults and actual execution reports remain separate facts.
 
 import type {
@@ -130,15 +130,15 @@ export async function readStructuredAgentSessionOptions(
   // Earlier reads may have closed/reopened the handle.
   const session = await context.conversation(sessionId)
   const agent = session.params.provider
-  const capabilities = agents.capabilities(agent)
+  const definition = agents.definition(agent)
+  const capabilities = definition?.capabilities
   const restingOptions = await atRest()
   const recovery = await readStructuredSessionRecovery(session, context, sessionId)
-  const [floor, goalSource, contextUsage] = await Promise.all([
-    session.journal.reads.contextFloor(),
-    session.journal.reads.threadGoalSource(),
-    capabilities?.contextUsage ? session.journal.reads.contextUsage() : undefined
-  ])
-  const contextFloor = floor ? { contextFloor: floor } : {}
+  const { record, sessionContext } = await readStructuredSessionContext(
+    session.journal.reads,
+    definition,
+    () => store.getConversation(sessionId)
+  )
   if (live && fillsLiveModelsFromCatalog(agent)) {
     const listed = restingOptions.inventory.origin === 'unknown' ? null : restingOptions.inventory
     options = {
@@ -151,7 +151,6 @@ export async function readStructuredAgentSessionOptions(
     }
   }
   const resting = live ? restingOptions : null
-  const record = store.getConversation(sessionId)
   const permissionMode = record
     ? structuredAgentSessionImmediatePermission(context.deps, record)
     : null
@@ -166,10 +165,12 @@ export async function readStructuredAgentSessionOptions(
       : undefined
   const stored = record?.options ?? {}
   const { effort: storedEffort, ...choices } =
-    agents.definition(agent)?.restingOptions.listedSelection?.(stored, options.models) ?? stored
+    definition?.restingOptions.listedSelection?.(stored, options.models) ?? stored
   const model = choices.model ?? (options.current.model || selected.current.model || displayDefault)
   // A saved effort the saved model's listing lacks is no input; that model's own default runs.
-  const effort = savedEffectiveEffort({ model, effort: storedEffort }, agent, restingOptions)
+  const effectiveEffort = (effort?: string) =>
+    savedEffectiveEffort({ model, effort }, agent, restingOptions, live?.sessionEfforts)
+  const effort = effectiveEffort(storedEffort)
   const saved: Readonly<Record<string, string>> = effort ? { ...choices, effort } : choices
   const projected = live?.projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
@@ -182,13 +183,13 @@ export async function readStructuredAgentSessionOptions(
       effort ??
       (model === options.current.model
         ? options.current.effort
-        : savedEffectiveEffort({ model, effort: options.current.effort }, agent, restingOptions)),
+        : effectiveEffort(options.current.effort)),
     // A running model's Fast says nothing about another selected model, which keeps its own default.
     fastMode:
       selected.current.fastMode ??
       (model === options.current.model ? options.current.fastMode : undefined),
     // The saved tier as the shared speed rule runs it under the saved model.
-    ...(context.deps.agents.definition(agent)?.restingOptions.acceptsKey('interactionMode')
+    ...(definition?.restingOptions.acceptsKey('interactionMode')
       ? {
           interactionMode:
             saved.interactionMode === 'plan' ? ('plan' as const) : ('default' as const)
@@ -265,7 +266,7 @@ export async function readStructuredAgentSessionOptions(
           ? (live?.forkSupport ?? readAcpForkSupport(agent))
           : 'unsupported',
     ...(supportsSessionAccountUsage(record) ? { accountUsage: true as const } : {}),
-    ...(launchedInCodeMode(agents.definition(agent), stored) ? { codeMode: true as const } : {}),
+    ...(launchedInCodeMode(definition, stored) ? { codeMode: true as const } : {}),
     ...(live?.effortFixed
       ? {
           models: options.models.map(({ effortsKnown: _unknown, ...row }) => ({
@@ -282,11 +283,8 @@ export async function readStructuredAgentSessionOptions(
       defaulted,
       confirmed,
       ...(options.current.fastModeState ? { fastModeState: options.current.fastModeState } : {}),
-      ...(confirmed?.length ? { confirmed } : {}),
       ...(permissionMode ? { permissionMode } : {}),
-      ...(live && options.current.reportedPermissionMode !== undefined
-        ? { reportedPermissionMode: options.current.reportedPermissionMode }
-        : { reportedPermissionMode: undefined })
+      reportedPermissionMode: live?.current.reportedPermissionMode
     },
     rewind:
       phase === 'prepared' || phase === 'provider-succeeded'
@@ -302,15 +300,11 @@ export async function readStructuredAgentSessionOptions(
     // Live children may narrow declared capabilities, never expand them — except adapters whose
     // steering command is confirmed only by the running agent's command list.
     acceptsImages: capabilities?.imagePrompts === true && options.acceptsImages !== false,
-    steering: agents.definition(agent)?.liveSteerCommand
+    steering: definition?.liveSteerCommand
       ? (live?.steering ?? 'queue')
       : capabilities?.steering === 'inject' && options.steering === 'queue'
         ? 'queue'
         : capabilities?.steering,
-    ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
-      ...contextFloor,
-      afterFence: record?.providerContextBoundary?.afterFence
-    }),
-    ...(contextUsage ? { contextUsage: { current: contextUsage, ...contextFloor } } : {})
+    ...sessionContext
   }
 }

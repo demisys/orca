@@ -1,7 +1,8 @@
+import type { AgentSessionJournalContext } from '../../conversation-context/agent-session-context-history'
 import type { AgentJournalCursor } from '../../journal/agent-session-journal-identity'
 import type { AgentJournalThreadGoal } from '../../journal/agent-session-journal-types'
 import type { AgentSessionConversationCommand } from '../../conversation-context/agent-session-conversation-command'
-import type { AgentSessionContextUsage } from '../../conversation-context/agent-session-context-usage'
+import type { AgentSessionContextPoint } from '../../conversation-context/agent-session-context-usage'
 import type { AgentSessionRewindSupport } from '../../lifecycle/rewind/agent-session-rewind'
 import type {
   AgentSessionFastModeState,
@@ -29,9 +30,9 @@ export type AgentSessionOptionsResult = {
   /** The chat launched in Claude Code's Code Mode, which it keeps for its life. Absent = off, or an
    *  older host. */
   codeMode?: true
-  /** The chat's agent session keeps the model and effort it was created with. Absent = both can
-   *  change, or an older host. */
+  /** A fixed model also locks effort unless the live session advertises its own menu. */
   modelSetAtStart?: true
+  sessionEfforts?: AgentSessionModelOption['efforts']
   /** Fresh host observation; absent means an older host or unknown conversation. */
   sessionNeverStarted?: boolean
   /** Saved conversation on this execution host, resolved from the record's own account store. */
@@ -47,7 +48,13 @@ export type AgentSessionOptionsResult = {
   /** Journal goal changed only by the agent's /goal; separate from threadGoal so older clients never offer host controls. */
   reportedThreadGoal?: { current: AgentJournalThreadGoal | null; contextFloor?: AgentJournalCursor }
   /** Present for sessions writing turn context facts; current takes each part from the whole journal, including unloaded pages. */
-  contextUsage?: { current: AgentSessionContextUsage; contextFloor?: AgentJournalCursor }
+  contextUsage?: AgentSessionJournalContext & {
+    contextFloor?: AgentJournalCursor
+    /** Recent provider readings for agents that do not send usage over their live protocol. */
+    history?: readonly AgentSessionContextPoint[]
+    /** The provider reports usage out of band, including before its first reading. */
+    refreshWhileRunning?: true
+  }
   /** This session takes image attachments. Absent = unknown (an older host). */
   acceptsImages?: boolean
   /** Under `queue`, a mid-turn send cancels the running turn first. Absent = unknown (an older host). */

@@ -24073,6 +24073,11 @@
         "orcaBrowserFailed": "Couldn't open {{value0}} in the Orca Browser"
       },
       "contextUsage": {
+        "history": "Context history",
+        "turn": "Turn {{turn}}",
+        "peak": "Peak in view {{percent}}%",
+        "compaction": "Compaction",
+        "trim": "Trim",
         "label": "Context {{used}} of {{window}} tokens, {{percent}}% used",
         "percentLabel": "Context {{percent}}% used",
         "title": "Context",

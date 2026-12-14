@@ -69,7 +69,7 @@ it.each(['end_turn', 'cancelled'])(
   'keeps the primary Hermes request open until %s',
   async (stopReason) => {
     const { session, agent, settled, send, prompts, cancels } = await runningHermes()
-    expect((await readAcpLiveOptions(session)).steering).toBe('inject')
+    expect((await readAcpLiveOptions(session, session.fence)).steering).toBe('inject')
     const text = 'Check both cases.\nKeep the examples.'
     send('follow-up', text)
     await tick()
@@ -104,7 +104,7 @@ it.each(['end_turn', 'cancelled'])(
 
 it('keeps interrupt and send when Hermes does not advertise steer', async () => {
   const { session, agent, send, prompts, cancels } = await runningHermes(false)
-  expect((await readAcpLiveOptions(session)).steering).toBe('queue')
+  expect((await readAcpLiveOptions(session, session.fence)).steering).toBe('queue')
   send('follow-up', 'Next')
   await tick()
   expect(cancels()).toHaveLength(1)
@@ -208,7 +208,7 @@ it('offers injection and publishes a new option stamp only while live Hermes com
     })
     await tick()
     await publish()
-    host.live = await readAcpLiveOptions(session)
+    host.live = await readAcpLiveOptions(session, session.fence)
     return (await host.read()).steering
   }
 

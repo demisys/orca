@@ -109,6 +109,19 @@ function mergeLiveActiveCatalog(
   liveModel?: SessionOptionDescriptor,
   liveOptions?: readonly SessionOptionDescriptor[]
 ): AgentPickerEntry {
+  const effort = liveOptions?.find((row) => row.id === 'effort')
+  const effortMenu = effort?.kind.type === 'select' ? effort.kind : undefined
+  if (
+    liveModel?.disabledReason === 'set-when-session-starts' &&
+    effort?.settable &&
+    effortMenu?.currentValue
+  ) {
+    // The model is fixed, so only the live effort menu applies.
+    return {
+      ...entry,
+      liveEffortSelect: { choices: effortMenu.choices, defaultValue: effortMenu.currentValue }
+    }
+  }
   if (liveModel?.kind.type !== 'select' || liveModel.kind.choices.length === 0) {
     return entry
   }
@@ -121,15 +134,10 @@ function mergeLiveActiveCatalog(
     label,
     ...(description ? { description } : {})
   })
-  const liveEffortOption = liveOptions?.find((row) => row.id === 'effort')
   const liveFastOption = liveOptions?.find((row) => row.id === 'fastMode')
   const liveServiceTierOption = liveOptions?.find((row) => row.id === 'serviceTier')
-  const liveEfforts =
-    liveEffortOption?.kind.type === 'select' ? liveEffortOption.kind.choices.map(toChoice) : []
-  const defaultEffort =
-    liveEffortOption?.kind.type === 'select' && liveEffortOption.valueSource !== 'unknown'
-      ? liveEffortOption.kind.currentValue
-      : undefined
+  const liveEfforts = effortMenu?.choices.map(toChoice) ?? []
+  const defaultEffort = effort?.valueSource !== 'unknown' ? effortMenu?.currentValue : undefined
   const supportsFastMode = liveFastOption?.kind.type === 'boolean' ? true : undefined
   const defaultFastMode =
     liveFastOption?.kind.type === 'boolean' && liveFastOption.valueSource !== 'unknown'

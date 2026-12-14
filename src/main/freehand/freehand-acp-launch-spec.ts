@@ -2,6 +2,7 @@ import { join } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import { FREEHAND_ACP_DIALECT } from '../acp/acp-dialects/freehand-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import { readFreehandContextUsage } from './freehand-context-usage'
 import { readFreehandOwnMcpServerNames } from './freehand-own-mcp-server-names'
 import { getFreehandHomeDir } from './workspace-trust'
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
@@ -43,11 +44,11 @@ export const FREEHAND_LAUNCH_SPEC: AcpLaunchSpec = {
       : []),
     'acp'
   ],
-  // Its ACP server takes no model or effort change: both apply to the sessions it creates, and a
-  // load keeps the session's own, so a session made in place of a lost one still gets them.
+  // A load keeps its own settings; pass both for a replacement session and older ACP servers.
   launchesWithModel: 'always',
   env: {},
   dialect: FREEHAND_ACP_DIALECT,
+  readContextUsage: readFreehandContextUsage,
   loginCommand: agentSessionSetupFor('freehand')?.loginCommand ?? [],
   // The whole home: sign-in, settings and sessions.
   account: directoryAccountBinding('FREEHAND_HOME', (homePath) => join(homePath, '.freehand')),

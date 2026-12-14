@@ -91,3 +91,31 @@ export const cacheExpiring = cacheFixture(() => ({
 }))
 
 export const cacheCold = cacheFixture(() => ({ kind: 'cold', capturedAt: Date.now() }))
+
+const history = [14, 23, 32, 36, 65, 72, 92, 17, 25, 34, 48, 60, 67, 41, 52, 61].map(
+  (percentage, index) => ({
+    turn: index + 1,
+    usedTokens: percentage * 2000,
+    windowTokens: 200_000,
+    percentage,
+    estimated: true,
+    ...(index === 7 ? { change: 'compaction' as const, tokensBefore: 186_000 } : {}),
+    ...(index === 13 ? { change: 'trim' as const, tokensBefore: 134_000 } : {})
+  })
+)
+
+export const turns = defineFixture({
+  width: 390,
+  render: () => (
+    <div className="flex h-96 items-end justify-end bg-background p-4">
+      <NativeChatContextUsageRing
+        usage={summarizeContextUsage({ ...history.at(-1)!, history, categories: [] })}
+      />
+    </div>
+  ),
+  interact: (frame) => {
+    frame
+      .querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')
+      ?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+  }
+})

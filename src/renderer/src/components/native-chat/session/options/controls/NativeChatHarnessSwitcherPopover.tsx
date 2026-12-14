@@ -183,7 +183,7 @@ function HarnessSwitcherBody({
   const modelFixed = !model.settable && model.disabledReason === 'set-when-session-starts'
   const fixedReason =
     modelFixed && (paneAgent ?? selectedAgent) === activeAgent
-      ? nativeChatSessionOptionDisabledReason('set-when-session-starts', say)
+      ? `${model.label}: ${nativeChatSessionOptionDisabledReason('set-when-session-starts', say)}`
       : null
   const effort = options.find((row) => row.id === 'effort')
   const effortLevel =

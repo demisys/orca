@@ -26,6 +26,10 @@ import {
 } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { recomputeOn } from '@/lib/recompute-on'
+import {
+  getWindowParkVisible,
+  subscribeWindowParkVisibility
+} from '@/lib/window-activity/window-park-visibility'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { onProviderAccountOrderChanged } from '@/lib/provider-account-order-window-event'
 import { createStructuredAgentSessionOptionsReadOwner } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-read-owner'
@@ -195,6 +199,15 @@ export function useStructuredAgentSessionOptionState(args: {
     ]
   )
 
+  const windowShown = useSyncExternalStore(subscribeWindowParkVisibility, getWindowParkVisible)
+  const watchedTurn =
+    windowShown &&
+    providerVisible &&
+    args.transportEnabled &&
+    conversationSupport?.contextUsage?.refreshWhileRunning
+      ? args.turnId
+      : null
+  useEffect(() => (watchedTurn !== null ? reader.watchContext() : undefined), [reader, watchedTurn])
   const seenContextRefresh = useRef(contextRefresh)
   useEffect(() => {
     if (contextRefresh !== seenContextRefresh.current) {

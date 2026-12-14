@@ -270,7 +270,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     childState.canSetAcpOptionWhileIdle(this.children.sessions.get(input.sessionId), input)
 
   readOptions = async (input: { sessionId: string; fence: number }) =>
-    readAcpLiveOptions(this.live(input.sessionId))
+    readAcpLiveOptions(this.live(input.sessionId), input.fence)
 
   // Not gated on ready: a list reported mid-startup is published only when it arrives.
   readCommands = (id: string) => this.session(id)?.options.readCommands()

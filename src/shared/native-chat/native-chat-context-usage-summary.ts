@@ -12,6 +12,7 @@ export type NativeChatContextUsageSummary = {
   /** Largest first, as a share of the window; empty rows are dropped, and deferred rows sit outside the used total. */
   rows: readonly { name: string; tokens: number; percentage: number; deferred?: true }[]
   promptCache?: AgentSessionPromptCache
+  history?: StructuredAgentContextUsage['history']
 }
 
 /** Past this the window is nearly spent, so the ring turns red to say so. */
@@ -116,6 +117,7 @@ export function summarizeContextUsage(
     windowTokens: usage.windowTokens,
     percentage: usage.percentage,
     estimated: usage.estimated,
+    ...(usage.history ? { history: usage.history } : {}),
     ...(usage.promptCache ? { promptCache: usage.promptCache } : {}),
     rows: usage.categories
       .filter((row) => row.tokens > 0)

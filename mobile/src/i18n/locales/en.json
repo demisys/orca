@@ -3915,6 +3915,11 @@
       "acceptPromptSuggestion": "Accept suggestion"
     },
     "contextUsage": {
+      "history": "Context history",
+      "turn": "Turn {{turn}}",
+      "peak": "Peak in view {{percent}}%",
+      "compaction": "Compaction",
+      "trim": "Trim",
       "title": "Context",
       "left": "{{percent}}% context left",
       "used": "{{percent}}% used",

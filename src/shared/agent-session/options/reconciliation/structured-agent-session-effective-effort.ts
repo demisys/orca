@@ -43,8 +43,12 @@ export function savedEffectiveEffort(
   {
     inventory,
     listedModelIds
-  }: { inventory: AgentSessionModelCatalogResult; listedModelIds?: readonly string[] }
+  }: { inventory: AgentSessionModelCatalogResult; listedModelIds?: readonly string[] },
+  sessionEfforts?: readonly { value: string }[]
 ): string | undefined {
+  if (sessionEfforts?.length) {
+    return sessionEfforts.some((choice) => choice.value === effort) ? effort : undefined
+  }
   const row =
     model && listedModelIds && inventory.origin !== 'unknown' && agent !== 'pi'
       ? listedModelDescribing(inventory.models, listedModelIds, model)

@@ -13,6 +13,7 @@ export function useMobileStructuredContextUsage(
   state: {
     items: readonly AgentJournalRenderItem[]
     epoch: string | null
+    hasOlder: boolean
     liveContextUsage?: AgentSessionContextUsage | null
   },
   support: AgentSessionOptionsResult['contextUsage']
@@ -22,8 +23,9 @@ export function useMobileStructuredContextUsage(
       state.items,
       support,
       state.epoch,
-      state.liveContextUsage
+      state.liveContextUsage,
+      state.hasOlder
     )
     return usage ? summarizeContextUsage(usage) : null
-  }, [state.items, support, state.epoch, state.liveContextUsage])
+  }, [state.items, support, state.epoch, state.liveContextUsage, state.hasOlder])
 }

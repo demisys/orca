@@ -70,6 +70,19 @@ export type AgentSessionContextUsage = {
   promptCache?: AgentSessionPromptCache
 }
 
+/** One main-thread reading. Only explicit provider events mark a drop as a compaction or trim. */
+export type AgentSessionContextPoint = {
+  turn: number
+  usedTokens: number | null
+  windowTokens: number | null
+  percentage: number
+  estimated: boolean
+  change?: 'compaction' | 'trim'
+  tokensBefore?: number
+}
+
+export const MAX_CONTEXT_HISTORY_POINTS = 128
+
 /** A warm cache's refresh time is a fact, not a capture time: a newer refresh moves the expiry. */
 function samePromptCache(
   left: AgentSessionPromptCache | undefined,

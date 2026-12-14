@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { recomputeOn } from '../../../../hooks/recompute-on'
+import { useAppActive } from '../../../../hooks/use-now'
+import { useRouteShown } from '../../../../navigation/route-shown'
 import { mobileStructuredSessionStatusFeed } from '../../agent-session/mobile-structured-session-status-feed'
 import { projectRuntimePermission } from '../../../../../../src/shared/agent-session/options/permissions/structured-agent-session-permission-option'
 import { useMobileStructuredSelectionController } from './use-mobile-structured-selection-controller'
@@ -251,6 +253,17 @@ export function useMobileStructuredOptionState(args: {
       isCurrentContext
     ]
   )
+  const appActive = useAppActive()
+  const shown = useRouteShown()
+  const watchedTurn =
+    appActive &&
+    shown &&
+    eligible &&
+    connected &&
+    conversationSupport?.contextUsage?.refreshWhileRunning
+      ? turnId
+      : null
+  useEffect(() => (watchedTurn !== null ? reader.watchContext() : undefined), [reader, watchedTurn])
   // A turn or host status change rereads within the same lease, as on desktop; it is not a new context.
   // So does a turn row leaving the loaded window, whose context facts only the host's answer still holds.
   const contextRefresh = conversationSupport?.contextUsage ? (unloadedTurnRevisions ?? 0) : 0
