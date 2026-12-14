@@ -16,7 +16,7 @@ export type NativeChatTranscriptScrollOptions = {
   restoreScrollOffset: (offset: number) => void
   consumeProgrammaticScroll: (event: Event, previousGeometry: ScrollGeometry | null) => boolean
   takePendingApplicationGeometry?: () => ScrollGeometry | null
-  reconcileReaderScroll: (isTakingOver: boolean) => void
+  reconcileReaderScroll: () => void
   onLeaveEnd?: () => void
   onReturnToEnd?: (reason?: 'send') => void
   /** Identifies the transcript shown; changing it resets scroll/follow refs for the incoming chat. */

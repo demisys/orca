@@ -27,7 +27,7 @@ export function useNativeChatForwardedScroll({
   isAlignPending: () => boolean
   performApplicationScroll: (write: () => void) => void
   scrollToEnd: () => void
-  reconcileReaderScroll: (isTakingOver: boolean) => void
+  reconcileReaderScroll: () => void
   readerLeavesEnd: () => void
 }) {
   const forwardedInputRef = useRef(false)
@@ -145,7 +145,7 @@ export function useNativeChatForwardedScroll({
         readerLeavesEnd()
       } else {
         forwardedMovementRef.current = false
-        reconcileReaderScroll(true)
+        reconcileReaderScroll()
       }
     },
     [

@@ -59,7 +59,6 @@ type HeldAlign = (
 export function useNativeChatViewportAlign({
   scrollRef,
   virtualizer,
-  finishReaderTakeover,
   programmaticScrollMarks,
   holdJumpDrawnAbove,
   itemKeys,
@@ -68,7 +67,6 @@ export function useNativeChatViewportAlign({
 }: {
   scrollRef: React.RefObject<HTMLDivElement | null>
   virtualizer: Virtualizer<HTMLDivElement, Element>
-  finishReaderTakeover: () => void
   programmaticScrollMarks: ProgrammaticScrollMarks
   /** Keeps the virtualizer's `scrollPaddingStart` at the held jump's `drawnAbove` across renders. */
   holdJumpDrawnAbove: (px: number) => void
@@ -81,8 +79,9 @@ export function useNativeChatViewportAlign({
   /** `inset` lands that many pixels into the row, for a reader returning mid-message. */
   alignToViewportTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   isAlignPending: () => boolean
-  /** Another write, or the reader, took the scroll. */
+  /** Clear the held row before a new scroll command replaces the target. */
   endAlign: () => void
+  cancelScroll: () => void
   /** Whether the view is still the jump's: settling, or resting where it landed. */
   isAlignHeld: () => boolean
   /**
@@ -100,14 +99,14 @@ export function useNativeChatViewportAlign({
     alignRef.current = null
   }, [transcriptKey])
 
-  const releaseIndexTarget = useCallback(() => {
+  const endAlign = useCallback(() => {
     alignRef.current = null
-    // The virtualizer keeps reconciling its index target; rebase it where the view is.
-    const container = scrollRef.current
-    if (container && virtualizer.scrollElement) {
-      virtualizer.scrollToOffset(container.scrollTop, { behavior: 'auto' })
-    }
-  }, [scrollRef, virtualizer])
+  }, [])
+  const cancelScroll = useCallback(() => {
+    endAlign()
+    // A replacement scrollToOffset would force synchronous row measurement during the gesture.
+    virtualizer.cancelScroll()
+  }, [endAlign, virtualizer])
 
   // Read actual geometry; stale scroll marks/end events can precede the jump’s first frame.
   const isOnTarget = useCallback(
@@ -140,11 +139,11 @@ export function useNativeChatViewportAlign({
     }
     held.index = itemKeys.indexOf(String(held.key))
     if (held.index === -1 || !isOnTarget(held, container)) {
-      releaseIndexTarget()
+      cancelScroll()
       return
     }
     virtualizer.scrollToIndex(held.index, { align: held.edge, behavior: 'auto' })
-  }, [isOnTarget, isVisible, itemKeys, releaseIndexTarget, scrollRef, virtualizer])
+  }, [isOnTarget, isVisible, itemKeys, cancelScroll, scrollRef, virtualizer])
 
   const alignToViewportTop = useCallback(
     (element: HTMLElement, edge: NativeChatAlignEdge = 'start', inset = 0) => {
@@ -152,7 +151,6 @@ export function useNativeChatViewportAlign({
       if (!container) {
         return
       }
-      finishReaderTakeover()
       const index = Number.parseInt(element.dataset.index ?? '', 10)
       // A row drawn above its own top lands by what it draws, so its first line stays in view.
       const drawnAbove = edge === 'start' ? nativeChatRowDrawnAbove(element) - inset : 0
@@ -195,7 +193,7 @@ export function useNativeChatViewportAlign({
       }
       container.scrollTo({ top, behavior: 'auto' })
     },
-    [finishReaderTakeover, holdJumpDrawnAbove, programmaticScrollMarks, scrollRef, virtualizer]
+    [holdJumpDrawnAbove, programmaticScrollMarks, scrollRef, virtualizer]
   )
 
   const isAlignPending = useCallback(() => {
@@ -211,9 +209,6 @@ export function useNativeChatViewportAlign({
     return true
   }, [isOnTarget, scrollRef])
 
-  const endAlign = useCallback(() => {
-    alignRef.current = null
-  }, [])
   const isAlignHeld = useCallback(() => alignRef.current !== null, [])
   const pinsEndGrowth = useCallback((index: number, measurements: readonly VirtualItem[]) => {
     const held = alignRef.current
@@ -230,14 +225,15 @@ export function useNativeChatViewportAlign({
   const releaseEndPin = useCallback(() => {
     const held = alignRef.current
     if (held !== null && 'index' in held && held.edge === 'end') {
-      releaseIndexTarget()
+      cancelScroll()
     }
-  }, [releaseIndexTarget])
+  }, [cancelScroll])
 
   return {
     alignToViewportTop,
     isAlignPending,
     endAlign,
+    cancelScroll,
     isAlignHeld,
     pinsEndGrowth,
     releaseEndPin
