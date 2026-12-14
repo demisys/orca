@@ -84,7 +84,7 @@ export function createStructuredAgentSessionOptionsReadOwner(
       return
     }
     // Coalesce within a lease; a new lease reads at once and the old lease's reply stays inert.
-    void run(attached.key, 'latest', async () => {
+    return run(attached.key, 'latest', async () => {
       if (lease !== attached || !dirty || !attached.isCurrent()) {
         return
       }
@@ -195,6 +195,28 @@ export function createStructuredAgentSessionOptionsReadOwner(
     },
     updateOptionState,
     invalidate,
+    watchContext() {
+      const usage = () => snapshot.support?.result.contextUsage
+      let delay = 5000
+      const refresh = async () => {
+        const before = usage()
+        if (lease?.eligible && !dirty && !retryTimer && before?.refreshWhileRunning) {
+          // Wait for slow remote reads without invalidating them or starting another poll.
+          dirty = true
+          await schedule()
+        }
+        if (timer !== undefined) {
+          const unchanged = structuralValuesEqualIgnoringUndefined(before, usage())
+          delay = unchanged ? Math.min(delay * 2, 30000) : 5000
+          timer = setTimeout(refresh, delay)
+        }
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined = setTimeout(refresh, delay)
+      return () => {
+        clearTimeout(timer)
+        timer = undefined
+      }
+    },
     /** Its view moved to another chat: the answer stays to show on return, but the process may restart
      * and the options move meanwhile, so its reports and accepted inputs wait for the next answer. */
     markAway() {

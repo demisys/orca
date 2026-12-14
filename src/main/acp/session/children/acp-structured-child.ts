@@ -1,3 +1,4 @@
+import { keepsSessionStartModel } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionProviderOpenResult } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
@@ -99,19 +100,28 @@ export function isAcpPermissionModeRefusedByPolicy(
   )
 }
 
+export function isCurrentOpenSession(
+  session: AcpStructuredChild | undefined,
+  fence: number
+): session is AcpStructuredSession & AcpStructuredChild {
+  return (
+    isAcpReadySession(session) &&
+    session.fence === fence &&
+    session.journalClosed === null &&
+    !session.closeRequested
+  )
+}
+
 export function canSetAcpOptionWhileIdle(
   session: AcpStructuredChild | undefined,
   input: StructuredAgentSessionSetOptionInput
 ): boolean {
-  return !!(
-    session &&
-    isAcpReadySession(session) &&
-    session.fence === input.fence &&
-    session.journalClosed === null &&
-    !session.closeRequested &&
+  return (
+    isCurrentOpenSession(session, input.fence) &&
     !session.turns.running &&
-    input.key === 'model' &&
-    session.options.write('model', input.value)?.method === 'config'
+    (input.key === 'model' ||
+      (keepsSessionStartModel(session.spec.agent) && input.key === 'effort')) &&
+    session.options.write(input.key, input.value)?.method === 'config'
   )
 }
 

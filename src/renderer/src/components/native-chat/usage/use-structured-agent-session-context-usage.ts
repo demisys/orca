@@ -15,7 +15,7 @@ export function useStructuredAgentSessionContextUsage(
     liveContextUsage?: AgentSessionContextUsage | null
   },
   support: AgentSessionOptionsResult['contextUsage'],
-  journalEpoch?: string | null
+  { epoch, hasOlder }: { epoch: string | null; hasOlder: boolean }
 ): StructuredAgentContextUsage | null {
   // Usage never reads reply text, so a streaming reply keeps the memo.
   const rows = rowsBesideStreamedText(source.journalItems)
@@ -24,9 +24,10 @@ export function useStructuredAgentSessionContextUsage(
       selectStructuredAgentSessionContextUsage(
         rows,
         support,
-        journalEpoch,
-        source.liveContextUsage
+        epoch,
+        source.liveContextUsage,
+        hasOlder
       ),
-    [rows, support, journalEpoch, source.liveContextUsage]
+    [rows, support, epoch, source.liveContextUsage, hasOlder]
   )
 }

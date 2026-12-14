@@ -46,6 +46,8 @@ export type AgentPickerKeptDefaultPermission =
       badgeLabel: string
     }
 export type AgentPickerEntry = {
+  /** A running chat can offer effort levels without listing a model. */
+  liveEffortSelect?: { choices: AgentSessionModelOption['efforts']; defaultValue: string }
   textGeneration?: TextActionPickerCatalog
   agent: TuiAgent
   label: string

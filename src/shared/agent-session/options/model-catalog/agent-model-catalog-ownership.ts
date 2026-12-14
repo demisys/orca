@@ -45,8 +45,7 @@ export function confirmsListedEffortAtSend(agent: string): boolean {
   return agent === 'kiro' || agent === 'dsh'
 }
 
-/** Its session keeps the model and effort it was created with: the agent takes no change to either,
- *  so a chat with a session shows both as set and refuses another pick. */
+/** The model is fixed at launch; effort is fixed unless the session advertises its own levels. */
 export function keepsSessionStartModel(agent: string): boolean {
   return agent === 'freehand'
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Progress } from '@/components/ui/progress'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -13,6 +13,8 @@ import {
   type PromptCacheReadout
 } from '../../../../../shared/native-chat/native-chat-context-usage-summary'
 import { createPromptCacheReadoutHook } from '../../../../../shared/native-chat/use-native-chat-prompt-cache-readout'
+import { contextUsageChart } from '../../../../../shared/native-chat/native-chat-context-chart'
+import { ContextPlot, NativeChatContextChart } from './NativeChatContextChart'
 
 const RING_SIZE = 16
 const RING_STROKE = 2
@@ -151,14 +153,19 @@ function PromptCacheSection({ cache }: { cache: PromptCacheReadout }): React.JSX
   )
 }
 
-/** Composer ring for context-window usage; hover, click, tap, or Enter shows the provider's breakdown. */
+/** A single reading uses the ring; a series opens an inspectable chart. */
 export function NativeChatContextUsageRing({
   usage
 }: {
   usage: NativeChatContextUsageSummary
 }): React.JSX.Element {
   const t = useTranslate()
+  const chart = useMemo(
+    () => (usage.history && usage.history.length > 1 ? contextUsageChart(usage.history) : null),
+    [usage.history]
+  )
   const { filled, critical, tokens } = contextUsageRingReadout(usage)
+  const keyboardOpen = useRef(false)
   const cache = usePromptCacheReadout(usage.promptCache)
   const cold = cache?.state === 'cold'
   const percent = String(Math.round(usage.percentage * 10) / 10)
@@ -218,42 +225,47 @@ export function NativeChatContextUsageRing({
             onClick={(event) => {
               // Open, never toggle: a hover already opened it, and a click must not close it.
               event.preventDefault()
+              keyboardOpen.current = event.detail === 0
               setOpen(true)
             }}
           >
-            <svg
-              width={RING_SIZE}
-              height={RING_SIZE}
-              viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-              aria-hidden="true"
-              className={cn('-rotate-90', cold && 'opacity-70')}
-            >
-              <circle
-                cx={RING_SIZE / 2}
-                cy={RING_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={RING_STROKE}
-                strokeDasharray={cold ? COLD_TRACK_DASHES : undefined}
-                className="opacity-25"
-              />
-              <circle
-                cx={RING_SIZE / 2}
-                cy={RING_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={RING_STROKE}
-                {...(cold
-                  ? { strokeDasharray: coldRingFillDashes(RING_CIRCUMFERENCE, filled).join(' ') }
-                  : {
-                      strokeLinecap: 'round' as const,
-                      strokeDasharray: RING_CIRCUMFERENCE,
-                      strokeDashoffset: RING_CIRCUMFERENCE * (1 - filled / 100)
-                    })}
-              />
-            </svg>
+            {chart ? (
+              <ContextPlot chart={chart} mini cold={cold} />
+            ) : (
+              <svg
+                width={RING_SIZE}
+                height={RING_SIZE}
+                viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
+                aria-hidden="true"
+                className={cn('-rotate-90', cold && 'opacity-70')}
+              >
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={RING_STROKE}
+                  strokeDasharray={cold ? COLD_TRACK_DASHES : undefined}
+                  className="opacity-25"
+                />
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={RING_STROKE}
+                  {...(cold
+                    ? { strokeDasharray: coldRingFillDashes(RING_CIRCUMFERENCE, filled).join(' ') }
+                    : {
+                        strokeLinecap: 'round' as const,
+                        strokeDasharray: RING_CIRCUMFERENCE,
+                        strokeDashoffset: RING_CIRCUMFERENCE * (1 - filled / 100)
+                      })}
+                />
+              </svg>
+            )}
           </button>
         </PopoverTrigger>
         <PopoverContent
@@ -261,12 +273,23 @@ export function NativeChatContextUsageRing({
           side="top"
           align="end"
           sideOffset={8}
-          className="w-72"
-          onOpenAutoFocus={(event) => event.preventDefault()}
+          wheelScroll
+          className={cn('max-w-[calc(100vw-1rem)]', chart ? 'w-84' : 'w-72')}
+          onMouseDown={(event) => event.preventDefault()}
+          onOpenAutoFocus={(event) => {
+            if (!chart || !keyboardOpen.current) {
+              event.preventDefault()
+            }
+          }}
           // Closing on pointer leave or Escape would otherwise focus the ring and strand typing.
-          onCloseAutoFocus={(event) => event.preventDefault()}
+          onCloseAutoFocus={(event) => {
+            if (!chart || !keyboardOpen.current) {
+              event.preventDefault()
+            }
+            keyboardOpen.current = false
+          }}
         >
-          <div className="p-4">
+          <div className="scrollbar-sleek max-h-(--radix-popover-content-available-height) overflow-y-auto overscroll-contain p-4">
             <div className="flex items-baseline justify-between gap-3 text-sm">
               <span className="font-medium text-foreground">
                 {t('components.native-chat.contextUsage.title', 'Context')}
@@ -276,6 +299,7 @@ export function NativeChatContextUsageRing({
               </span>
             </div>
             <Progress value={filled} aria-label={label} className="mt-2 h-1.5" />
+            {chart ? <NativeChatContextChart chart={chart} /> : null}
             {counted.length > 0 ? <ContextUsageRowList rows={counted} className="mt-3" /> : null}
             {deferred.length > 0 ? (
               <div className="mt-3 border-t border-border pt-3">
@@ -289,7 +313,7 @@ export function NativeChatContextUsageRing({
               </div>
             ) : null}
             {cache ? <PromptCacheSection cache={cache} /> : null}
-            {usage.estimated ? (
+            {usage.estimated && !usage.history?.at(-1)?.change ? (
               <p className="mt-3 text-2xs text-muted-foreground">
                 {t(
                   'components.native-chat.contextUsage.estimated',

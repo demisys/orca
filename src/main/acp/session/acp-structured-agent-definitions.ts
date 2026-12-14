@@ -24,6 +24,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     agent,
     handleTransport: ACP_HANDLE_TRANSPORT,
     ...spec.account.pin,
+    readContextUsage: spec.readContextUsage,
     instructionsEachStart: spec.instructions?.eachStart ?? false,
     ...(spec.dialect.reactiveWakeups || spec.dialect.wakesOnBackgroundExit
       ? { wakesOnBackgroundExit: 'fallback' as const }

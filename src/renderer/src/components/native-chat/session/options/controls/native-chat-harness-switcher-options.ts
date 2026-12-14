@@ -106,6 +106,19 @@ function mergeLiveActiveCatalog(
   liveModel?: SessionOptionDescriptor,
   liveOptions?: readonly SessionOptionDescriptor[]
 ): AgentPickerEntry {
+  const effort = liveOptions?.find((row) => row.id === 'effort')
+  if (
+    liveModel?.disabledReason === 'set-when-session-starts' &&
+    effort?.settable &&
+    effort.kind.type === 'select' &&
+    effort.kind.currentValue
+  ) {
+    // The model is fixed, so only the live effort menu applies.
+    return {
+      ...entry,
+      liveEffortSelect: { choices: effort.kind.choices, defaultValue: effort.kind.currentValue }
+    }
+  }
   if (
     entry.catalog.origin !== 'unknown' ||
     liveModel?.kind.type !== 'select' ||

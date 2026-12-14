@@ -29,6 +29,7 @@ import { listedModelDescribing } from '../model-catalog/structured-agent-session
 import { structuredAgentSessionPermissionDescriptor } from '../permissions/structured-agent-session-permission-option'
 import { structuredAgentSessionInteractionDescriptor } from '../permissions/agent-session-interaction-mode'
 import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
+import { applySessionStartLocks } from './structured-agent-session-effort-descriptor'
 import { modelPlaceholder } from './structured-agent-session-model-placeholder'
 import { structuredAgentSessionCodeModeDescriptor } from './structured-agent-session-code-mode-descriptor'
 import { CLAUDE_CODE_MODE_OPTION_ID } from '../catalog-providers/claude-code-mode-option'
@@ -268,16 +269,14 @@ export function structuredAgentSessionOptionSnapshot(
   const options = modelOptionSnapshot(state).map((option) =>
     state.fastModeRestricted && option.id === 'fastMode'
       ? { ...option, settable: false }
-      : state.modelSetAtStart && ['model', 'effort'].includes(option.id) && !option.disabledReason
-        ? { ...option, settable: false, disabledReason: 'set-when-session-starts' as const }
-        : option.id === 'model' && state.fallbackModel
-          ? withFallbackModel(option, state.fallbackModel, state.record.agent)
-          : option
+      : option.id === 'model' && state.fallbackModel
+        ? withFallbackModel(option, state.fallbackModel, state.record.agent)
+        : option
   )
   const interaction = structuredAgentSessionInteractionDescriptor(state)
   const codeMode = structuredAgentSessionCodeModeDescriptor(state)
   return [
-    ...options,
+    ...applySessionStartLocks(state, options),
     ...(permission ? [permission] : []),
     ...(interaction ? [interaction] : []),
     ...(codeMode ? [codeMode] : [])

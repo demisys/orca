@@ -38,7 +38,7 @@ export function launchedInCodeMode(
   )
 }
 
-/** Whether a chat's agent session exists, or is starting, and keeps the model and effort it was
+/** Whether a chat's agent session exists, or is starting, and keeps the model it was
  *  created with. A start in flight counts: its launch line is built before the session is known. */
 export function modelSetAtSessionStart(
   record: Pick<AgentSessionRecord, 'provider' | 'providerHandleChain'>,
@@ -103,12 +103,30 @@ export function structuredAgentSessionLaunchOptionsRefusal(
   return structuredAgentSessionOptionOverridesRefusal(agents, provider, options, { atLaunch: true })
 }
 
+async function offersSessionEffort(
+  adapter: Pick<StructuredAgentSessionAdapter, 'readOptions'> | undefined,
+  sessionId: string,
+  fence: number,
+  value: string
+): Promise<boolean> {
+  try {
+    const live = await adapter?.readOptions?.({ sessionId, fence })
+    return live?.sessionEfforts?.some((choice) => choice.value === value) === true
+  } catch {
+    // The lease can outlive the child that advertised the selector.
+    return false
+  }
+}
+
 /** Records literal picks for registered keys; the native control owns value acceptance. */
 export async function recordStructuredAgentSessionOptionIntent(
   deps: {
     store: Pick<AgentSessionRecordStore, 'getRecord' | 'replaceSessionOptions' | 'updateRecord'>
     agents: Pick<StructuredAgentRegistry, 'definition'>
-    adapter?: Pick<StructuredAgentSessionAdapter, 'projectOptions' | 'permissionModePickRefused'>
+    adapter?: Pick<
+      StructuredAgentSessionAdapter,
+      'projectOptions' | 'permissionModePickRefused' | 'readOptions'
+    >
   } & Parameters<typeof savedAgentSessionCatalogModels>[0],
   ctx: Pick<AgentSessionTurnContext, 'sessionId' | 'fence' | 'publish' | 'now'>,
   input: {
@@ -148,18 +166,23 @@ export async function recordStructuredAgentSessionOptionIntent(
   if (!reader.readsWithoutModel && input.key === 'model' && input.value === '') {
     return { ok: true, value: { key: input.key, value: input.value, options: {} } }
   }
-  if (
+  const changesLockedOption =
     (input.key === 'model' || input.key === 'effort') &&
     modelSetAtSessionStart(record, record.lease.claimStatus) &&
     record.options?.[input.key] !== input.value
-  ) {
+  const effortOfferedLive =
+    changesLockedOption &&
+    input.key === 'effort' &&
+    record.lease.claimStatus === 'live' &&
+    (await offersSessionEffort(deps.adapter, sessionId, fence, input.value))
+  if (changesLockedOption && !effortOfferedLive) {
     const agentName = tuiAgentDisplayName(record.provider) ?? record.provider
     return {
       ok: false,
       refusal: refuse(
         'agent_session_operation_invalid',
         { reason: 'optionRejected' },
-        `${agentName} keeps the model and effort this chat started with. Start a new chat to use another.`
+        `${agentName} cannot use that ${input.key} in this chat. Start a new chat to use another.`
       )
     }
   }

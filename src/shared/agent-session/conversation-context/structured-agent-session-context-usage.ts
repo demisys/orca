@@ -2,12 +2,23 @@
 
 import {
   contextTokensFromUsage,
+  MAX_CONTEXT_HISTORY_POINTS,
+  type AgentSessionContextPoint,
   type AgentSessionContextUsage,
   type AgentSessionContextUsageCategory,
   type AgentSessionContextUsed,
   type AgentSessionContextWindow,
   type AgentSessionPromptCache
 } from './agent-session-context-usage'
+import {
+  isAgentSessionCompactionRow,
+  type AgentSessionCompactionTokens
+} from './agent-session-compaction'
+import {
+  mergeContextHistory,
+  type AgentSessionContextHistory
+} from './agent-session-context-history'
+import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import type { AgentSessionOptionsResult } from '../options/protocol/agent-session-options-result'
 import { readAgentJournalTurn } from '../lifecycle/records/agent-session-turn-record'
@@ -27,6 +38,7 @@ export type StructuredAgentContextUsage = {
   /** The provider's breakdown; empty for an estimate. */
   categories: readonly AgentSessionContextUsageCategory[]
   promptCache?: AgentSessionPromptCache
+  history?: readonly AgentSessionContextPoint[]
 }
 
 type ContextFactSource = Pick<AgentJournalRenderItem, 'sequence' | 'body'>
@@ -78,16 +90,40 @@ export function selectStructuredAgentContextUsage(
   items: readonly AgentJournalRenderItem[],
   wholeJournal?: AgentSessionContextUsage,
   minimumSequence = 0,
-  live?: AgentSessionContextUsage | null
+  live?: AgentSessionContextUsage | null,
+  historySource?: {
+    history?: readonly AgentSessionContextPoint[]
+    journalHistory?: AgentSessionContextHistory
+    hasOlder?: boolean
+  }
 ): StructuredAgentContextUsage | null {
   const clearedSequence = latestAgentSessionContextClearSequence(items)
-  const loaded = latestStructuredAgentContextFacts(
-    items,
-    Math.max(minimumSequence, clearedSequence)
+  const floor = Math.max(minimumSequence, clearedSequence)
+  const rows = items.filter(
+    (item) =>
+      item.sequence > floor &&
+      isRootAgentJournalItem(item) &&
+      (item.body.kind === 'turn' ||
+        (item.body.kind === 'status' &&
+          (item.body.turnLifecycle || isAgentSessionCompactionRow(item.body))))
   )
+  const loaded = latestStructuredAgentContextFacts(rows)
   const fallback = clearedSequence > minimumSequence ? undefined : wholeJournal
   const persisted = { ...fallback, ...loaded }
-  return summarizeStructuredAgentContextFacts(mergeLiveContextUsage(persisted, live))
+  const current = mergeLiveContextUsage(persisted, live)
+  const usage = summarizeStructuredAgentContextFacts(current)
+  if (!usage) {
+    return null
+  }
+  const journal = fallback ? historySource?.journalHistory : undefined
+  const provider =
+    fallback && !loaded.used && current.used === fallback.used ? historySource?.history : undefined
+  // A paged transcript on an older host has no absolute turn numbers.
+  if (historySource?.hasOlder && !journal && !provider) {
+    return usage
+  }
+  const history = provider ?? contextHistory(rows, current, live, journal)
+  return history.length > 1 ? { ...usage, history } : usage
 }
 
 /** Fill missing loaded-window facts from the host's whole-journal answer; a floor from another epoch is ignored. */
@@ -95,15 +131,17 @@ export function selectStructuredAgentSessionContextUsage(
   journalItems: readonly AgentJournalRenderItem[],
   support: AgentSessionOptionsResult['contextUsage'],
   journalEpoch?: string | null,
-  live?: AgentSessionContextUsage | null
+  live?: AgentSessionContextUsage | null,
+  hasOlder = false
 ): StructuredAgentContextUsage | null {
+  const epoch = support?.journalHistory?.epoch ?? support?.contextFloor?.epoch
+  const sameEpoch = !epoch || !journalEpoch || epoch === journalEpoch
   return selectStructuredAgentContextUsage(
     journalItems,
-    support?.current,
-    support?.contextFloor && (!journalEpoch || support.contextFloor.epoch === journalEpoch)
-      ? support.contextFloor.sequence
-      : 0,
-    live
+    sameEpoch ? support?.current : undefined,
+    sameEpoch ? support?.contextFloor?.sequence : 0,
+    live,
+    { history: support?.history, journalHistory: support?.journalHistory, hasOlder }
   )
 }
 
@@ -170,4 +208,77 @@ function summarizeStructuredAgentContextFacts({
     categories: [],
     ...cache
   }
+}
+
+/** Turn rows open before their status rows but get their final reading in a later revision. */
+function contextHistory(
+  rows: readonly AgentJournalRenderItem[],
+  current: AgentSessionContextUsage,
+  live?: AgentSessionContextUsage | null,
+  journal?: AgentSessionContextHistory
+): AgentSessionContextPoint[] {
+  const points: AgentSessionContextPoint[] = []
+  let turn = journal?.offset ?? 0
+  let window: AgentSessionContextWindow | undefined
+  let reading: AgentSessionContextUsed | undefined
+  let pending: AgentSessionCompactionTokens | undefined
+  function finishTurn(): void {
+    const usage = summarizeStructuredAgentContextFacts({ used: reading, window })
+    reading = undefined
+    if (!usage) {
+      return
+    }
+    const { usedTokens, windowTokens, percentage, estimated } = usage
+    const last = points.at(-1)
+    if (!pending && last?.change && last.turn === turn && last.usedTokens === usedTokens) {
+      return
+    }
+    points.push({
+      turn,
+      usedTokens,
+      windowTokens,
+      percentage,
+      estimated,
+      ...(pending ? { change: 'compaction', tokensBefore: pending.tokensBefore } : {})
+    })
+    pending = undefined
+  }
+  for (const item of mergeContextHistory(rows, journal)) {
+    if (!item.compaction) {
+      finishTurn()
+      turn++
+      reading = item.used
+      window = item.window ?? window
+      if (reading?.kind === 'report') {
+        window = { tokens: reading.windowTokens, capturedAt: reading.capturedAt }
+      }
+      // An unloaded page can supply a window, but a later model's window cannot fill earlier gaps.
+      if (!window && reading && current.window && current.window.capturedAt <= reading.capturedAt) {
+        window = current.window
+      }
+    } else {
+      if (item.thread) {
+        finishTurn()
+      }
+      pending = item.compaction
+      if (turn && pending.tokensAfter && window) {
+        points.push({
+          turn,
+          usedTokens: pending.tokensAfter,
+          windowTokens: window.tokens,
+          percentage: Math.round((100 * pending.tokensAfter) / window.tokens),
+          estimated: false,
+          change: 'compaction',
+          tokensBefore: pending.tokensBefore
+        })
+        pending = undefined
+      }
+    }
+  }
+  if (live?.used && current.used === live.used) {
+    reading = live.used
+    window = current.window
+  }
+  finishTurn()
+  return points.slice(-MAX_CONTEXT_HISTORY_POINTS)
 }
