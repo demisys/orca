@@ -138,8 +138,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
 const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
   Record<
     | (typeof ZOD_LIGHT_WORKER_ENTRY_NAMES)[number]
-    | (typeof ZOD_ISOLATED_WORKER_ENTRY_NAMES)[number]
-    | 'orca-profiles/profile-index-store',
+    | (typeof ZOD_ISOLATED_WORKER_ENTRY_NAMES)[number],
     number
   >
 > = {
