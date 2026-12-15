@@ -236,8 +236,11 @@ export class AcpPendingSteers {
           outcome = 'injected'
         }
       } else {
+        const params = { sessionId, prompt }
         const reply = steeringReply.safeParse(
-          await this.deps.connection.requestExtension('_session/steering', { sessionId, prompt })
+          await (this.deps.dialect?.steeringWaitsForDelivery
+            ? this.deps.connection.requestExtension('_session/steering', params, null)
+            : this.deps.connection.requestExtension('_session/steering', params))
         )
         if (reply.success) {
           outcome = reply.data.outcome

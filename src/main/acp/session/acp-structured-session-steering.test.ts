@@ -3,7 +3,6 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import { ANTIGRAVITY_ACP_DIALECT } from '../acp-dialects/antigravity-dialect'
-import { CURSOR_LAUNCH_SPEC } from '../../cursor/cursor-acp-launch-spec'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
@@ -30,6 +29,7 @@ const CANCEL = 'session/cancel'
 const SESSION = 'native-session'
 const MAIL_TEXT = 'Follow the coordinator instructions.'
 const STEERING = { steering: { supported: true } }
+const RECEIPTS = { steering: { supported: true, acknowledgesDelivery: true } }
 const disposals: (() => Promise<void>)[] = []
 
 afterEach(async () => {
@@ -40,15 +40,20 @@ afterEach(async () => {
 
 async function openChat(
   meta: unknown,
-  provider: 'omp' | 'cursor' = 'omp',
+  provider: 'omp' | 'cursor' | 'freehand' = 'omp',
   options: {
     dialect?: AcpDialect
     stopGraceMs?: number
     onClose?: (child: FakeAcpChild) => Promise<boolean>
   } = {}
 ) {
+  const base = acpLaunchSpecFor(provider)!
+  const { pin } = base.account
+  if (!('accountHomeVariable' in pin)) {
+    throw new Error('Expected a directory account')
+  }
   const spec = {
-    ...(provider === 'omp' ? acpLaunchSpecFor('omp')! : CURSOR_LAUNCH_SPEC),
+    ...base,
     ...(options.dialect ? { dialect: options.dialect } : {}),
     resumePreference: 'resume' as const
   }
@@ -120,7 +125,7 @@ async function openChat(
       agent: provider,
       providerHandle: undefined,
       accountHome: {
-        variable: provider === 'omp' ? 'PI_CODING_AGENT_DIR' : 'CURSOR_CONFIG_DIR',
+        variable: pin.accountHomeVariable,
         path: join(tmpdir(), 'agent-account')
       }
     },
@@ -187,6 +192,12 @@ async function openChat(
     const journal = rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)!.journal
     return (await journal.reads.input({ kind: 'linked-to', messageId: draft })).submissions
   }
+  const expectSteered = (draft: string) =>
+    eventually(async () => {
+      expect(await submissions(draft)).toMatchObject([
+        { dispatchState: 'accepted', answeredInTurn: { via: 'steer' } }
+      ])
+    })
   // The chat's turn rows, oldest first, once `count` of them have ended.
   const endedTurns = async (count: number) => {
     const read = async () => {
@@ -213,6 +224,7 @@ async function openChat(
     finish,
     mail,
     submissions,
+    expectSteered,
     methods,
     send,
     first,
@@ -230,11 +242,7 @@ describe('ACP orchestration mail steering', () => {
       prompt: [{ type: 'text', text: MAIL_TEXT }]
     })
     chat.agent.reply(steer, { outcome: 'injected', queue: 'steering' })
-    await eventually(async () => {
-      expect(await chat.submissions(draft)).toMatchObject([
-        { dispatchState: 'accepted', answeredInTurn: { via: 'steer' } }
-      ])
-    })
+    await chat.expectSteered(draft)
     const [delivery] = await chat.submissions(draft)
     const history = await chat.rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
     expect(history).toMatchObject({
@@ -393,16 +401,11 @@ describe('ACP orchestration mail steering', () => {
     expect(turn).not.toHaveProperty('steered')
   })
 
-  it('admits mail mid-turn only for OMP with initialize support', async () => {
-    const supported = await openChat(STEERING)
-    await supported.mail()
-    supported.agent.reply(await supported.request(EXTENSION), {
-      outcome: 'injected',
-      queue: 'steering'
-    })
-    await supported.finish()
+  it('keeps mail queued when the dialect or running server lacks steering support', async () => {
     for (const [provider, meta] of [
       ['omp', undefined],
+      ['freehand', undefined],
+      ['freehand', STEERING],
       ['cursor', STEERING]
     ] as const) {
       const chat = await openChat(meta, provider)
@@ -623,7 +626,7 @@ describe('ACP idle confirmation', () => {
   })
 })
 
-describe('OMP human steering', () => {
+describe('ACP human steering', () => {
   const OMP_TURN1_USAGE = { inputTokens: 9606, outputTokens: 5, totalTokens: 9611 }
   const OMP_TURN2_USAGE = {
     inputTokens: 157,
@@ -705,11 +708,7 @@ describe('OMP human steering', () => {
       const steer = await chat.request(EXTENSION)
       expect(steer.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
       chat.agent.reply(steer, { outcome: 'injected', queue: 'steering' })
-      await eventually(async () => {
-        expect(await chat.submissions(draft)).toMatchObject([
-          { dispatchState: 'accepted', answeredInTurn: { via: 'steer' } }
-        ])
-      })
+      await chat.expectSteered(draft)
       expect(chat.methods()).toEqual([PROMPT, EXTENSION])
       const stopped = chat.rig.stop()
       await chat.request(CANCEL)
@@ -816,23 +815,23 @@ describe('OMP human steering', () => {
     expect(await assistantTexts(chat)).toEqual(['OK1_STUCK', 'OK2'])
   })
 
-  it('holds a Steer behind mail already joining the turn, then joins it too', async () => {
-    const chat = await openChat(STEERING)
-    await chat.mail()
-    const mail = await chat.request(EXTENSION)
-    const text = 'Steer after the mail.'
-    const draft = await steerCard(chat, text)
-    expect(chat.methods()).toEqual([PROMPT, EXTENSION])
-    chat.agent.reply(mail, { outcome: 'injected', queue: 'steering' })
-    const steer = await chat.request(EXTENSION, 1)
-    expect(steer.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
-    chat.agent.reply(steer, { outcome: 'injected', queue: 'steering' })
-    await eventually(async () => {
-      expect(await chat.submissions(draft)).toMatchObject([
-        { dispatchState: 'accepted', answeredInTurn: { via: 'steer' } }
-      ])
-    })
-    await chat.finish()
-    expect(chat.methods()).toEqual([PROMPT, EXTENSION, EXTENSION])
-  })
+  it.each(['omp', 'freehand'] as const)(
+    '%s delivers mail and a follow-up in order without cancelling the turn',
+    async (provider) => {
+      const chat = await openChat(provider === 'freehand' ? RECEIPTS : STEERING, provider)
+      const review = await chat.mail()
+      const mail = await chat.request(EXTENSION)
+      const text = 'Steer after the mail.'
+      const draft = await steerCard(chat, text)
+      expect(chat.methods()).toEqual([PROMPT, EXTENSION])
+      chat.agent.reply(mail, { outcome: 'injected' })
+      const steer = await chat.request(EXTENSION, 1)
+      expect(steer.params).toEqual({ sessionId: SESSION, prompt: [{ type: 'text', text }] })
+      chat.agent.reply(steer, { outcome: 'injected' })
+      await chat.expectSteered(review)
+      await chat.expectSteered(draft)
+      await chat.finish()
+      expect(chat.methods()).toEqual([PROMPT, EXTENSION, EXTENSION])
+    }
+  )
 })

@@ -234,7 +234,7 @@ export class AcpSessionRuntime {
     return this.call('session/set_mode', params, SetSessionModeResponseSchema)
   }
 
-  requestExtension(method: string, params: unknown, timeoutMs = 30_000): Promise<unknown> {
+  requestExtension(method: string, params: unknown, timeoutMs: number | null = 30_000) {
     this.sessionId()
     if (!method.startsWith('_')) {
       throw new Error('ACP extension methods require an underscore')
