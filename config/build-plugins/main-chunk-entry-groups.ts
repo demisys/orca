@@ -223,10 +223,11 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${PACKED_LAZY_CHUNK_PREFIX}plugins`, priority: 5 }
 ]
 
-// Larger Zod-using SQLite workers isolated from CLI/daemon startup bundles while sharing `node-zod`.
+// Keep these entries off the full CLI and daemon startup chunks while sharing `node-zod`.
 export const ZOD_ISOLATED_WORKER_ENTRY_NAMES = [
   'journal-sql-worker-entry',
-  'journal-sql-reader-entry'
+  'journal-sql-reader-entry',
+  'orca-profiles/profile-index-store'
 ] as const
 
 export type ModuleInfoLookup = (id: string) => Rollup.ModuleInfo | null
