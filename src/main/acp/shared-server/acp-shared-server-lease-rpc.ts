@@ -55,10 +55,10 @@ export async function sendLeaseSessionFreeExtension(
 }
 
 export function sendLeaseExtension(
-  requestRaw: (method: string, params: unknown, timeoutMs: number) => Promise<unknown>,
+  requestRaw: (method: string, params: unknown, timeoutMs: number | null) => Promise<unknown>,
   method: string,
   params: unknown,
-  timeoutMs: number
+  timeoutMs: number | null
 ): Promise<unknown> {
   if (!method.startsWith('_')) {
     throw new Error('ACP extension methods require an underscore')

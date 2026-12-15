@@ -224,6 +224,8 @@ export type AcpListedChatModel = {
 export type AcpDialect = {
   /** The session steering extension can join a prompt without cancelling it. */
   sessionSteering?: (initialized: InitializeResponse) => boolean
+  /** The reply waits for consumption or prompt settlement, which can outlast the extension timeout. */
+  steeringWaitsForDelivery?: true
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
   permissionConfig?: { readonly category: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
