@@ -6,6 +6,7 @@ import {
   ANTIGRAVITY_ACP_DIALECT,
   ANTIGRAVITY_AGY_ORCA_HOME_DIALECT
 } from '../acp-dialects/antigravity-dialect'
+import { FREEHAND_ACP_DIALECT } from '../acp-dialects/freehand-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
@@ -39,6 +40,18 @@ function compact(lane: AcpTimelineTranslator, frames: unknown[]) {
 const ompLane = () => new AcpTimelineTranslator({ sessionId: SESSION, dialect: OMP_ACP_DIALECT })
 
 describe('ACP compaction context usage', () => {
+  it('takes the estimated size from Freehand’s manual compaction receipt', () => {
+    const lane = new AcpTimelineTranslator({ sessionId: SESSION, dialect: FREEHAND_ACP_DIALECT })
+    expect(
+      compact(lane, [
+        reply('Context compacted: 120,341 → ~8,512 tokens; original transcript archived')
+      ])
+    ).toEqual([
+      { kind: 'estimate', capturedAt: 6, usage: expect.objectContaining({ inputTokens: 8512 }) },
+      'end'
+    ])
+  })
+
   it("restates OMP's post-compaction count, which OMP sends without a usage_update", () => {
     expect(compact(ompLane(), capturedUpdates('omp-v18-compact-success.jsonl'))).toEqual([
       { kind: 'estimate', capturedAt: 6, usage: expect.objectContaining({ inputTokens: 17109 }) },

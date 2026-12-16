@@ -4,6 +4,7 @@ import type {
 } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import {
   agentSessionFailureFact,
+  providerDiagnostic,
   providerDiagnosticOf
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
@@ -33,6 +34,19 @@ export async function compactAcpSession(
     !session.connection.exited
   if (!isCurrent()) {
     return rejectedAcpDispatch(session)
+  }
+  if (session.options.compactionSupported === false) {
+    const agentName = acpAgentName(session.spec.agent)
+    return {
+      state: 'rejected',
+      ...agentSessionFailureWords(
+        agentSessionFailureFact('providerRejected', {
+          detail: providerDiagnostic(`Update ${agentName} to use /compact.`, 'person'),
+          neverReachedAgent: true
+        }),
+        { surface: 'rejection', agentName }
+      )
+    }
   }
   const guardCurrent = (): void => {
     if (!isCurrent()) {

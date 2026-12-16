@@ -395,6 +395,8 @@ export type AcpDialect = {
   compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined
+  /** Older servers can mistake /compact for an ordinary prompt. */
+  sessionCompaction?: (initialized: InitializeResponse) => boolean
   /** The agent's own command for /compact. */
   compactCommand?: string
   /** Orca's catalog ids (the agent CLI's) its chat server names differently, as the server's ids. */

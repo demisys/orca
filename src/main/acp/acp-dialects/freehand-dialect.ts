@@ -9,9 +9,23 @@ const steeringReceipts = lazyZodSchema(() =>
   })
 )
 
+const compaction = lazyZodSchema(() =>
+  z.looseObject({ compaction: z.looseObject({ supported: z.literal(true) }) })
+)
+
 export const FREEHAND_ACP_DIALECT: AcpDialect = {
   sessionSteering: ({ _meta }) => steeringReceipts.safeParse(_meta).success,
   steeringWaitsForDelivery: true,
+  sessionCompaction: ({ _meta }) => compaction.safeParse(_meta).success,
+  compactionReplyTokens: (reply) => {
+    const tokens = /Context compacted: ([\d,]+) \u2192 ~([\d,]+) tokens;/.exec(reply)
+    return tokens
+      ? {
+          tokensBefore: Number(tokens[1]!.replaceAll(',', '')),
+          tokensAfter: Number(tokens[2]!.replaceAll(',', ''))
+        }
+      : undefined
+  },
   // A bash call's title is the model's description of the command, not the tool.
   toolName: (update) => (update.kind === 'execute' ? 'bash' : undefined)
 }

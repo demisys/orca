@@ -48,6 +48,8 @@ export const FREEHAND_LAUNCH_SPEC: AcpLaunchSpec = {
   launchesWithModel: 'always',
   env: {},
   dialect: FREEHAND_ACP_DIALECT,
+  compaction: true,
+  compactionInstructions: true,
   readContextUsage: readFreehandContextUsage,
   loginCommand: agentSessionSetupFor('freehand')?.loginCommand ?? [],
   // The whole home: sign-in, settings and sessions.

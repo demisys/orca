@@ -36,6 +36,7 @@ export class AcpStructuredOptions {
   private models: SessionModelState | null = null
   hasSteerCommand = false
   steerReceipt?: string
+  compactionSupported?: boolean
   private commands: AgentSessionSlashCommand[] | undefined
   private reportedCommands: readonly AvailableCommand[] | undefined
   private isBuiltin: ReturnType<NonNullable<AcpDialect['builtinCommands']>> = () => false
@@ -208,7 +209,7 @@ export class AcpStructuredOptions {
         this.unobservedCurrent.delete(k)
       }
     }
-    const effortOpt = this.effortOption()
+    const effortOpt = acpEffortOption(this.configOptions)
     obs('model', this.select('model'))
     obs('effort', effortOpt)
     if (
@@ -244,6 +245,7 @@ export class AcpStructuredOptions {
   /** Each process proves its own built-ins; session rows alone cannot. */
   adoptInitialize(initialized: InitializeResponse): void {
     this.forkSupport = acpInitializeForkSupport(initialized)
+    this.compactionSupported = this.dialect.sessionCompaction?.(initialized)
     this.isBuiltin = this.dialect.builtinCommands?.(initialized) ?? (() => false)
     if (this.reportedCommands) {
       this.adoptCommands(this.reportedCommands)
@@ -345,8 +347,6 @@ export class AcpStructuredOptions {
   // Only the running values, so config notifications don't project the whole catalog again.
   private currentValues = (): Readonly<Record<string, string | undefined>> =>
     menu.acpCurrentModelAndEffort(this.dialect, this.configOptions, this.models)
-
-  private effortOption = (): SelectOption | null => acpEffortOption(this.configOptions)
 
   private idSelect(id: string | undefined): SelectOption | null {
     const option = id ? this.configOptions.find((entry) => entry.id === id) : undefined
