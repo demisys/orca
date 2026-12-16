@@ -42,6 +42,7 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
   'include-wsl': '--include-wsl         Ask paired desktops for their WSL hosts',
   'include-visual-layouts': '--include-visual-layouts Include tab and pane topology in JSON output',
   interrupt: '--interrupt            Send as an interrupt-style input when supported',
+  inline: '--inline               Show a chat worker in its parent chat instead of opening a tab',
   'keep-open': '--keep-open            Stay open after the worker finishes',
   'spec-file': '--spec-file <path|->  Read the spec from a file or stdin',
   id: '--id <id>             Identifier for a target item or permission',

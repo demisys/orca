@@ -25,7 +25,7 @@ import { earlierWork, parseStartOptions } from './worker-earlier-work'
 import {
   reopenWorkerChat,
   reopenWorkerTerminal,
-  workerChatTabVisible,
+  workerChatOpen,
   type WorkerFollowUp
 } from './worker-follow-up-placement'
 import { inspectWorkerTerminal } from '../observation/worker-observation'
@@ -46,6 +46,7 @@ export type WorkerFollowUpPlacement = {
   delivery: WorkerFollowUpDelivery
   worktreeId: string
   terminal?: string
+  inline?: true
   agent?: string
   model?: string
   effort?: string
@@ -75,8 +76,9 @@ export async function chooseWorkerFollowUpPlacement(
     await runtime.ensureStructuredAgentSessionHost()
   }
   assertWorkerFollowUpUnclaimed(db, latest.id)
-  // A tab that appears during lookup may belong to the user; only a previously open tab can be reused.
-  const wasOpen = structured && !released(found) && chatTabOpen(db, found)
+  const options = parseStartOptions(worker.start_options)
+  // A tab that appears during lookup may belong to the user; only a previously open chat can be reused.
+  const wasOpen = structured && !released(found) && structuredChatOpen(db, found, options.inline)
   const workspace = await runtime.showManagedTerminalWorkspace(`id:${worktreeId}`).catch(() => null)
   if (!workspace) {
     throw new OrchestrationError(
@@ -85,7 +87,6 @@ export async function chooseWorkerFollowUpPlacement(
       { effectsApplied: false }
     )
   }
-  const options = parseStartOptions(worker.start_options)
   const resource = found && (releaseInProgress(found) ? await settledRelease(db, found) : found)
   assertWorkerFollowUpUnclaimed(db, latest.id)
   if (resource && chat) {
@@ -99,21 +100,30 @@ export async function chooseWorkerFollowUpPlacement(
   if (resource && structured) {
     refuseUnsettledWorkerTerminalRelease(resource)
     const handle = resource.terminal_handle
+    const { inline } = options
     const retainedChat = { resourceId: found.id, ownerDispatchId: found.owner_dispatch_id, handle }
-    if (!released(resource) && wasOpen && chatTabOpen(db, resource)) {
+    if (!released(resource) && wasOpen && structuredChatOpen(db, resource, inline)) {
       return {
         delivery: 'follow_up',
         worktreeId,
         terminal: handle,
+        inline,
         ...(resource.ownership_state === 'owned' ? { retainedChat } : {})
       }
     }
     return {
       delivery: 'reopened',
       worktreeId,
+      inline,
       ...(options.agent ? { agent: options.agent } : {}),
       ...(released(resource) || resource.ownership_state !== 'owned'
-        ? { reopen: () => reopenWorkerChat(runtime, db, handle, !released(resource)) }
+        ? {
+            reopen: () =>
+              reopenWorkerChat(runtime, db, handle, {
+                externalCustody: !released(resource),
+                inline
+              })
+          }
         : { retainedChat })
     }
   }
@@ -245,11 +255,15 @@ function released(resource: WorkerTerminalResourceRow): boolean {
   return resource.ownership_state === 'released' || resource.release_state === 'released'
 }
 
-function chatTabOpen(db: OrchestrationDb, resource: WorkerTerminalResourceRow): boolean {
+function structuredChatOpen(
+  db: OrchestrationDb,
+  resource: WorkerTerminalResourceRow,
+  inline?: true
+): boolean {
   const identity = resolveStructuredWorkerIdentity(resource.terminal_handle, db)
   const host = getStructuredAgentSessionHost()
   const running = identity && structuredWorkerSession(identity)
-  return running?.kind === 'here' && !!host && workerChatTabVisible(host, running)
+  return running?.kind === 'here' && !!host && workerChatOpen(host, running, inline)
 }
 
 /** The user resumed the conversation in a tab of their own: the follow-up goes there and the tab stays theirs. */

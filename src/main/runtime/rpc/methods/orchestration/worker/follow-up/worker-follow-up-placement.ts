@@ -12,6 +12,7 @@ import {
   resolveStructuredWorkerIdentity,
   structuredWorkerSession
 } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import type { WorkerStartInput } from '../start/worker-start-input'
 import type { WorkerFollowUpPlacement } from './worker-follow-up-choice'
 import { publishChatTabInBackground } from '../../../../../session-tabs/chat/background-chat-tab-publication'
 import type {
@@ -130,16 +131,47 @@ export function placedWorkerParty(
   }
 }
 
-/** Bring a closed worker's chat back as a background tab in its own conversation; its next turn starts the agent at rest.
+type WorkerChatHost = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>
+type WorkerChatRuntime = Pick<
+  OrcaRuntimeService,
+  'publishStructuredAgentSessionTab' | 'chatTabPersonOf'
+>
+
+async function restoreWorkerChat(
+  runtime: WorkerChatRuntime,
+  host: WorkerChatHost,
+  sessionId: string,
+  inline?: boolean
+): Promise<void> {
+  if (!inline) {
+    return publishChatTabInBackground(runtime, host, sessionId)
+  }
+  if (host.isSessionTabVisible(sessionId) || host.deps.store.isSessionInBackground(sessionId)) {
+    return
+  }
+  await host.revealSession(sessionId)
+  await host.setSessionTabVisibility(sessionId, false, undefined, {
+    background: true,
+    deferHiddenNotice: true,
+    check: () => {
+      // Never hide a tab the user opened while the background hold was queued.
+      if (host.isSessionTabVisible(sessionId)) {
+        throw new OrchestrationError(
+          'worker_identity_changed',
+          'The worker chat was opened in a tab.'
+        )
+      }
+    }
+  })
+}
+
+/** Bring a closed worker's chat back in its original placement; its next turn starts the agent at rest.
  *  Its custody identity comes from the worker when its row was released or stays external. */
 export async function reopenWorkerChat(
-  runtime: Pick<
-    OrcaRuntimeService,
-    'ensureStructuredAgentSessionHost' | 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'
-  >,
+  runtime: WorkerChatRuntime & Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
   db: OrchestrationDb,
   handle: string,
-  externalCustody = false
+  { externalCustody, inline }: { externalCustody?: boolean; inline?: boolean } = {}
 ): Promise<ReopenedWorker> {
   const identity = resolveStructuredWorkerIdentity(handle, db)
   await runtime.ensureStructuredAgentSessionHost()
@@ -158,7 +190,7 @@ export async function reopenWorkerChat(
     externalCustody ||
     (host.isSessionTabVisible(sessionId) &&
       host.deps.store.getRecord(sessionId)?.sleptAt === undefined)
-  await publishChatTabInBackground(runtime, host, sessionId)
+  await restoreWorkerChat(runtime, host, sessionId, inline)
   return {
     handle,
     chat: true,
@@ -174,15 +206,15 @@ export async function reopenWorkerChat(
 
 /** Recheck the exact chat and its placement just before claiming the follow-up. */
 export function prepareRetainedWorkerChat(
-  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
+  runtime: WorkerChatRuntime,
   db: OrchestrationDb,
   selected: RetainedWorkerTerminal,
   worktreeId: string | undefined,
-  open: boolean
+  { terminal, inline }: Pick<WorkerStartInput, 'terminal' | 'inline'>
 ): {
   authority: RetainedWorkerAuthority
   worktreeId: string
-  publish: () => Promise<ReopenedWorker>
+  reopen: () => Promise<ReopenedWorker>
   assertStarting: (dispatchId: string) => void
 } {
   const host = getStructuredAgentSessionHost()
@@ -195,9 +227,10 @@ export function prepareRetainedWorkerChat(
     )
   }
   const running = requireRunningStructuredWorker(identity)
+  const open = Boolean(terminal)
   if (
     running.record.location.workspaceId !== worktreeId ||
-    workerChatTabVisible(host, running) !== open
+    workerChatOpen(host, running, inline) !== open
   ) {
     throw new OrchestrationError(
       'worker_identity_changed',
@@ -213,8 +246,8 @@ export function prepareRetainedWorkerChat(
       processIncarnation: identity.processIncarnation,
       hostScope: JSON.stringify(identity.hostScope)
     },
-    publish: async () => {
-      await publishChatTabInBackground(runtime, host, running.sessionId)
+    reopen: async () => {
+      await restoreWorkerChat(runtime, host, running.sessionId, inline)
       return {
         handle: selected.handle,
         chat: true,
@@ -239,9 +272,13 @@ export function prepareRetainedWorkerChat(
   }
 }
 
-export function workerChatTabVisible(
-  host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
-  running: RunningStructuredSession
+export function workerChatOpen(
+  host: WorkerChatHost,
+  running: RunningStructuredSession,
+  inline?: true
 ): boolean {
-  return running.lineage.some((sessionId) => host.isSessionTabVisible(sessionId))
+  return (
+    running.lineage.some((sessionId) => host.isSessionTabVisible(sessionId)) ||
+    (inline === true && host.deps.store.isSessionInBackground(running.sessionId))
+  )
 }

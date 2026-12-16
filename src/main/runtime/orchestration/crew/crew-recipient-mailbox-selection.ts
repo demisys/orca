@@ -23,7 +23,7 @@ import type { CrewRecipientTerminal, Recipient } from './crew-recipient-inputs'
 type MailboxSelectionInputs = {
   query: ReturnType<typeof crewRecipientOwnerQueries>
   running: ReturnType<typeof createLineageRunningSessionResolver>
-  listedSessions: () => ReadonlySet<string>
+  chatHeld: (id: string) => boolean
   currentRuns: (keys: Key[]) => void
   currentRun: (key: Key) => CrewRecipientRun | undefined
   keyForInput: (id: Recipient) => Key | undefined
@@ -48,7 +48,7 @@ type MailboxSelectionInputs = {
 export function createCrewRecipientMailboxSelection({
   query,
   running,
-  listedSessions,
+  chatHeld,
   currentRuns,
   currentRun,
   keyForInput,
@@ -100,7 +100,7 @@ export function createCrewRecipientMailboxSelection({
     return plan?.kind === 'steer' ? followUpNode(plan.dispatchId) : row
   }
   const prepareNested = (selected: Iterable<DispatchInput>, terminal: CrewRecipientTerminal) =>
-    prepareCrewDispatchRecipients(selected, terminal, running, listedSessions, currentRuns)
+    prepareCrewDispatchRecipients(selected, terminal, running, chatHeld, currentRuns)
   const finish = (
     ids: Recipient[],
     senderRunId: string | undefined,

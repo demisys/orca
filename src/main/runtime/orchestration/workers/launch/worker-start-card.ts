@@ -61,8 +61,8 @@ export function startedAgentSender(
 }
 
 type WorkerStarted = {
-  /** False for a start whose outcome is unknown: it may yet turn out ready, so a bot still records
-   *  it, but the chat shows no card for it. */
+  /** An inline chat needs its link even while its agent is still taking the brief. */
+  inline?: boolean
   ready: boolean
   reusedTerminal?: boolean
   dispatchId: string
@@ -89,7 +89,7 @@ export function dispatchWorkerStarted(
 export function prepareWorkerStartCard(
   runtime: OrcaRuntimeService,
   caller: OrchestrationEntryCaller | undefined
-): (args: WorkerStarted) => void {
+): { record: (args: WorkerStarted) => void; canInline: (workspaceId?: string) => boolean } {
   // A paired Orca has no chat here to show the card in, and is no bot here.
   const callerSession = sessionCallerOf(caller)
   const publish = prepareAgentCreationCard(callerSession?.sessionId)
@@ -108,8 +108,8 @@ export function prepareWorkerStartCard(
     },
     callerSession
   )
-  return (args) => {
-    if (args.ready && !args.reusedTerminal && publish) {
+  const record = (args: WorkerStarted): void => {
+    if ((args.ready || args.inline) && !args.reusedTerminal && publish) {
       publish(() => ({
         kind: 'agent-start',
         dispatchId: args.dispatchId,
@@ -120,6 +120,7 @@ export function prepareWorkerStartCard(
           args.dispatchId
         ),
         task: args.task,
+        ...(args.inline ? { inline: true } : {}),
         ...(args.followUp ? { followUp: args.followUp } : {})
       }))
     }
@@ -132,6 +133,11 @@ export function prepareWorkerStartCard(
       void botWork(args)
     }
   }
+  return {
+    record,
+    canInline: (workspaceId) =>
+      Boolean(publish && workspaceId && callerSession?.workspaceId === workspaceId)
+  }
 }
 
 function logStartCardFailure(error: unknown): void {
@@ -142,10 +148,7 @@ function logStartCardFailure(error: unknown): void {
   }
 }
 
-/** An unknown outcome with an agent launched may yet be a running worker: a bot records it, with no
- *  card. One that failed before any agent (a lost worktree reply) is no worker at all; one still
- *  starting is recorded when its wait settles. A reused terminal is no new worker, so it gets no card
- *  or bot record, but its Dispatch still joins the caller's group work. */
+/** An unconfirmed launch can still be running. A reused terminal joins group work but isn't a new worker. */
 export function recordWorkerStartOutcome(
   record: (started: WorkerStarted) => void,
   outcome: unknown,

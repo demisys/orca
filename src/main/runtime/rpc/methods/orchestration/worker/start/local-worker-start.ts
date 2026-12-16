@@ -74,7 +74,7 @@ export async function startLocalWorker(args: {
   followUp?: WorkerFollowUp
 }): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
-  const recordStart = prepareWorkerStartCard(runtime, callerSession)
+  const card = prepareWorkerStartCard(runtime, callerSession)
   // `--terminal` names a party: a chat by its `/clear` root address, as its Dispatch does.
   const terminal = args.params.terminal && resolveDispatchAssigneeParty(args.params.terminal, db)
   const params = terminal ? { ...args.params, terminal: terminal.address } : args.params
@@ -107,10 +107,9 @@ export async function startLocalWorker(args: {
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
-      resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-    )
+  const resolvedWorktree = await refuseUnmatchedWorkerSelector(targetLabel, () =>
+    resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
+  )
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -136,8 +135,10 @@ export async function startLocalWorker(args: {
   if (followUp?.retainedChat) {
     await runtime.ensureStructuredAgentSessionHost()
   }
+  const canInline = !terminal && mode.mode === 'structured' && card.canInline(resolvedWorktree?.id)
+  const startParams = { ...params, inline: followUp || canInline ? params.inline : undefined }
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
-    params,
+    params: startParams,
     requestedWorktree,
     createsWorktree,
     mode,
@@ -170,11 +171,12 @@ export async function startLocalWorker(args: {
     })
   const recordOutcome = (outcome: unknown): void => {
     closeFailedSetupOnceRetryReady(runtime, db, params.retryOf, outcome)
-    recordWorkerStartOutcome(recordStart, outcome, {
+    recordWorkerStartOutcome(card.record, outcome, {
       reusedTerminal: Boolean(params.terminal),
       dispatchId: started.dispatch.id,
       taskId: task.id,
       workerAddress: terminalHandle,
+      inline: startParams.inline && canInline,
       task: task.spec,
       agent: agent ?? null,
       followUp: args.followUp && { of: args.followUp.of, reopened: Boolean(placed?.reopened) }
@@ -186,7 +188,7 @@ export async function startLocalWorker(args: {
       db,
       dispatchId: started.dispatch.id,
       taskId: task.id,
-      params,
+      params: startParams,
       requestedWorktree,
       creationTarget,
       orchestrationRunId: run.id,
@@ -198,7 +200,7 @@ export async function startLocalWorker(args: {
       effects,
       onStage,
       followUp:
-        retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp
+        retained && followUp && !terminal ? { ...followUp, reopen: retained.reopen } : followUp
     })
     // New worktrees resolve host support after creation, so the final mode receipt may differ from preflight.
     mode = placed.mode

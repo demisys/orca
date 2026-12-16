@@ -91,6 +91,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
   effects: WorkerEffect[]
   /** Whom the worker's tab is for (`workerTabPerson`): a teammate's joins their own workspace. */
   person: NewChatTabPerson
+  inline?: true
 }): Promise<RuntimeTerminalCreate> {
   // A terminal is its tab. The owner's work always names him, so no one here is a starter who is no
   // teammate of this agent (or a worker chat with no Run): their terminal has nowhere to open.
@@ -136,6 +137,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
   person: NewChatTabPerson
+  inline?: true
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
   const settings = args.runtime.requireStore().getSettings()
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
@@ -164,6 +166,7 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     agent: args.agent,
     dispatchId: args.dispatchId,
     person: args.person,
+    inline: args.inline,
     ...(options ? { options } : {})
   })
   args.effects.push({

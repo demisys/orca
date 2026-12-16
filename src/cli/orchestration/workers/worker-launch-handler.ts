@@ -65,6 +65,7 @@ export const ORCHESTRATION_WORKER_LAUNCH_HANDLER: Record<string, CommandHandler>
     const forQuestion = getOptionalStringFlag(flags, 'for')
     const params = {
       task,
+      ...(flags.has('inline') ? { inline: true } : {}),
       ...(spec ? { spec } : {}),
       ...(taskTitle ? { taskTitle } : {}),
       ...(deps ? { deps } : {}),

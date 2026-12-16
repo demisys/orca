@@ -7,7 +7,7 @@ import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/or
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { RunningStructuredSession } from '../../addressing/session-lineage/structured-session-lineage'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import type { WorkerDispatchState } from '../../db/orchestration-records'
+import { workerStartOptions } from '../../workers/launch/worker-launch-observation'
 import {
   deriveWorkerTerminalListState,
   type WorkerTerminalResourceRow
@@ -38,14 +38,15 @@ type CustodySource =
 /** Judge ownership on the resolved successor session; absent host returns null because reading storage would install it. */
 export function structuredWorkerOwned(
   running: RunningStructuredSession,
-  source?: CustodySource
+  source?: CustodySource,
+  allowBackground = true
 ): boolean | null {
   if (source && 'installed' in source) {
     return source.installed
       ? structuredWorkerRecordIsCurrent(
           running.record,
           running.record.ownerObservation.claimStatus === 'released' &&
-            source.isListed(running.sessionId, running.record.location.workspaceId)
+            source.isListed(running.sessionId, running.record.location.workspaceId, allowBackground)
         )
       : null
   }
@@ -56,7 +57,7 @@ export function structuredWorkerOwned(
   return structuredWorkerRecordIsCurrent(
     running.record,
     running.record.ownerObservation.claimStatus === 'released' &&
-      structuredSessionTabListed(host, running.sessionId, running.record.location.workspaceId)
+      workerChatHeld(host, running.sessionId, running.record.location.workspaceId, allowBackground)
   )
 }
 
@@ -76,44 +77,47 @@ export function structuredSessionTabRetired(
   }
 }
 
-/** `structuredSessionTabRetired`, unless a teammate's own list in the chat's workspace still holds it. */
-export function tabRetiredFromHostAndTeammateList(
+/** An inline worker can take its first brief before anyone opens a tab. */
+export function workerChatClosed(
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string,
   location: { workspaceId: string }
 ): boolean {
   return (
     structuredSessionTabRetired(host, sessionId) &&
-    !readTeammateListsChat(host, sessionId, location.workspaceId)
+    !heldWithoutHostTab(host, sessionId, location.workspaceId)
   )
 }
 
-/** A teammate's chat rests in their own workspace, which the host's tab index never records. */
-function readTeammateListsChat(
+/** Both background workers and a teammate’s own chats can be held without a host tab. */
+function heldWithoutHostTab(
   host: Pick<SessionTabReader, 'deps'> | null,
   sessionId: string,
-  workspaceId: string
+  workspaceId: string,
+  allowBackground = true
 ): boolean {
   try {
-    return host?.deps?.teammateListsChat?.(sessionId, workspaceId) === true
+    return (
+      (allowBackground && host?.deps?.store?.isSessionInBackground?.(sessionId) === true) ||
+      host?.deps?.teammateListsChat?.(sessionId, workspaceId) === true
+    )
   } catch {
     return false
   }
 }
 
-/** Whether the host's tab index or a teammate's own list in `workspaceId` still lists the chat;
- *  every path that ends a chat for good hides its tab. */
-function structuredSessionTabListed(
+function workerChatHeld(
   host: SessionTabReader,
   sessionId: string,
-  workspaceId: string
+  workspaceId: string,
+  allowBackground: boolean
 ): boolean {
   try {
     return (
       (host.getSessionTabId && host.isSessionTabVisible
         ? host.getSessionTabId(sessionId) !== null && host.isSessionTabVisible(sessionId)
         : (host.getPersistedVisibleSessionTabIndex?.().sessionIds.includes(sessionId) ?? false)) ||
-      readTeammateListsChat(host, sessionId, workspaceId)
+      heldWithoutHostTab(host, sessionId, workspaceId, allowBackground)
     )
   } catch {
     return false
@@ -125,31 +129,32 @@ type CustodyRow = Pick<
   'owner_dispatch_id' | 'terminal_handle' | 'ownership_state' | 'release_state'
 >
 
-function ownerState(
-  db: OrchestrationDb | null | undefined,
-  row: CustodyRow
-): WorkerDispatchState | undefined {
-  return (
-    db?.getWorkerDispatch?.(row.owner_dispatch_id)?.state ??
-    db?.getRemoteDispatchAttachment?.(row.owner_dispatch_id)?.state
-  )
-}
-
 /** Route while the user owns the chat and orchestration has not released it; unreadable ownership returns null. Release never closes the user's chat. */
 export function structuredWorkerAddressable(
   db: OrchestrationDb | null | undefined,
   running: RunningStructuredSession,
   row: CustodyRow | undefined,
-  source?: CustodySource
+  source?: CustodySource,
+  inline?: true
 ): boolean | null {
-  const owned = structuredWorkerOwned(running, source)
+  const worker = row && db?.getWorkerDispatch?.(row.owner_dispatch_id)
+  // Teammate tabs also leave a background record after close; only inline workers own that hold.
+  const allowBackground =
+    inline === true ||
+    (running.record.ownerObservation.claimStatus === 'released' &&
+      worker !== undefined &&
+      workerStartOptions(worker.start_options).inline === true)
+  const owned = structuredWorkerOwned(running, source, allowBackground)
   if (owned === null) {
     return null
   }
   // Release is read off the row alone, so an owner whose state is unreadable still answers.
   const custody = row
     ? deriveWorkerTerminalListState({
-        workerState: ownerState(db, row) ?? 'unsupervised',
+        workerState:
+          worker?.state ??
+          db?.getRemoteDispatchAttachment?.(row.owner_dispatch_id)?.state ??
+          'unsupervised',
         agentTerminalHandle: row.terminal_handle,
         resource: row
       })
@@ -267,7 +272,7 @@ export function captureStructuredWorkerTabVisibility() {
   let listed: ReadonlySet<string> | undefined
   return {
     installed: Boolean(host),
-    isListed: (sessionId: string, workspaceId: string): boolean => {
+    isListed: (sessionId: string, workspaceId: string, allowBackground: boolean): boolean => {
       if (!listed) {
         try {
           listed = new Set(host?.getPersistedVisibleSessionTabIndex?.().sessionIds ?? [])
@@ -275,7 +280,9 @@ export function captureStructuredWorkerTabVisibility() {
           listed = new Set()
         }
       }
-      return listed.has(sessionId) || readTeammateListsChat(host, sessionId, workspaceId)
+      return (
+        listed.has(sessionId) || heldWithoutHostTab(host, sessionId, workspaceId, allowBackground)
+      )
     }
   }
 }

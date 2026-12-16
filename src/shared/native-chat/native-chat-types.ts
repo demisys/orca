@@ -311,6 +311,7 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   automationRun?: AutomationRunMessage
   /** Projected creation fact, never a user turn or provider input. */
   agentStartDispatchId?: string
+  agentStartInline?: true
   agentStart?: true
   /** Display-only: the items the chat's link line next to this start tied the worker to. */
   agentStartItems?: readonly BotItemNoteItem[]

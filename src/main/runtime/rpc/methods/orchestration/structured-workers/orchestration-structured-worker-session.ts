@@ -140,6 +140,7 @@ export async function createStructuredWorkerSession(args: {
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
   person: NewChatTabPerson
+  inline?: true
 }): Promise<{
   identity: StructuredWorkerIdentity
   host: StructuredAgentSessionHost
@@ -153,6 +154,7 @@ export async function createStructuredWorkerSession(args: {
   // Assert the provisional local scope against the created record; discard non-local sessions.
   const identity = structuredWorkerIdentities.register({
     handle: mintStructuredWorkerHandle(),
+    ...(args.inline ? { inline: true } : {}),
     sessionId,
     agent: args.agent,
     paneKey: mintStructuredWorkerPaneKey(sessionId),
@@ -179,7 +181,7 @@ export async function createStructuredWorkerSession(args: {
       },
       worktree: `id:${args.worktreeId}`,
       agent: args.agent,
-      person: args.person,
+      person: args.inline ? 'no-one' : args.person,
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
       // A named model replaces the saved selection so another model's options cannot ride along.
@@ -228,8 +230,7 @@ export async function discardStructuredWorkerSession(
   sessionId: string,
   runtime: NonNullable<StructuredAgentSessionCloseOptions['runtime']>
 ): Promise<void> {
-  const host = getStructuredAgentSessionHost()
-  if (!host) {
+  if (!getStructuredAgentSessionHost()) {
     return
   }
   const outcome = await closeStructuredAgentSessionChild(sessionId, { runtime })

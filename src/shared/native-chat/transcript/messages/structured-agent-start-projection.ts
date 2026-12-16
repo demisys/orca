@@ -29,6 +29,7 @@ export function projectStructuredAgentStartItem(
     blocks: [{ type: 'text', text: body.task }],
     agentStart: true,
     ...(body.kind === 'agent-start' ? { agentStartDispatchId: body.dispatchId } : {}),
+    ...(body.kind === 'agent-start' && body.inline ? { agentStartInline: true as const } : {}),
     ...(body.kind === 'agent-start' && body.followUp
       ? { agentFollowUp: body.followUp.reopened ? ('reopened' as const) : ('fresh' as const) }
       : {}),

@@ -12,6 +12,7 @@ import { isTuiAgent } from '../../../../../../../../shared/agent-launch/catalog/
 import { lazyZodSchema } from '../../../../../../../../shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { AgentMessageSender } from '../../../../../../../../shared/agent-session/journal/agent-session-message-source'
+import { workerStartOptions } from '../../../../../../orchestration/workers/launch/worker-launch-observation'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 
 export type OrchestrationWorkerLaunchSelection = {
@@ -273,6 +274,7 @@ const RecordedStartOptions = lazyZodSchema(() =>
   z.looseObject({
     agent: z.string().nullish(),
     resolvedWorktreeId: z.string().nullish(),
+    inline: z.literal(true).optional(),
     launch: z
       .looseObject({
         requested: z
@@ -290,6 +292,7 @@ const RecordedStartOptions = lazyZodSchema(() =>
 export type RecordedWorkerLaunchOptions = {
   agent?: string
   requestedAgent?: string
+  inline?: true
   model?: string
   effort?: string
   resolvedWorktreeId?: string
@@ -299,13 +302,7 @@ const nonEmptyOption = (value: string | null | undefined): string | undefined =>
   value?.trim() || undefined
 
 export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLaunchOptions {
-  let decoded: unknown
-  try {
-    decoded = JSON.parse(raw)
-  } catch {
-    return {}
-  }
-  const parsed = RecordedStartOptions.safeParse(decoded)
+  const parsed = RecordedStartOptions.safeParse(workerStartOptions(raw))
   if (!parsed.success) {
     return {}
   }
@@ -314,6 +311,7 @@ export function parseRecordedWorkerLaunchOptions(raw: string): RecordedWorkerLau
   return {
     agent: nonEmptyOption(parsed.data.agent) ?? requestedAgent,
     requestedAgent,
+    inline: parsed.data.inline,
     model: nonEmptyOption(requested?.model),
     effort: nonEmptyOption(requested?.effort),
     resolvedWorktreeId: nonEmptyOption(parsed.data.resolvedWorktreeId)

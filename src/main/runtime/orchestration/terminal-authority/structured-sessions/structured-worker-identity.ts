@@ -41,6 +41,8 @@ import {
 
 export type StructuredWorkerIdentity = {
   handle: string
+  /** Before the first dispatch is bound, there is no resource row to read it from. */
+  inline?: true
   /** Minted session/clear-lineage root keys worker identity; resolve the current successor through structuredWorkerSession. */
   sessionId: string
   /** Null when the entry was rehydrated from the durable row, which does not carry the provider. */
@@ -108,16 +110,16 @@ export function structuredWorkerHostScope(
     : null
 }
 
-/** Judge ownership, not liveness: a released lease stays current while its persisted chat tab is listed. */
+/** Judge ownership, not liveness: a released lease stays current while its chat is still held. */
 export function structuredWorkerRecordIsCurrent(
   record: AgentSessionConversationView | null | undefined,
-  tabListed: boolean
+  chatHeld: boolean
 ): boolean {
   return Boolean(
     record &&
     // Why: a conflicted claim may name a terminal an older build recorded as owner, not this worker.
     record.ownerObservation.claimStatus !== 'conflicted' &&
-    (record.ownerObservation.claimStatus !== 'released' || tabListed) &&
+    (record.ownerObservation.claimStatus !== 'released' || chatHeld) &&
     structuredWorkerHostScope(record.location)
   )
 }

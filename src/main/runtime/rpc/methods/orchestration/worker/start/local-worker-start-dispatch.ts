@@ -63,13 +63,7 @@ export function createLocalWorkerStartDispatch(
   }
   // No await from the native tab and claim checks through the Dispatch insert.
   const retained = followUp?.retainedChat
-    ? prepareRetainedWorkerChat(
-        runtime,
-        db,
-        followUp.retainedChat,
-        resolvedWorktreeId,
-        Boolean(params.terminal)
-      )
+    ? prepareRetainedWorkerChat(runtime, db, followUp.retainedChat, resolvedWorktreeId, params)
     : undefined
   refuseClaimedWorkerTerminal(
     db,
@@ -93,6 +87,7 @@ export function createLocalWorkerStartDispatch(
     repo: repoSelector ?? params.repo ?? null,
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
+    ...(params.inline ? { inline: true } : {}),
     agent: agent ?? null,
     // Mail from a reuse start that never binds still names the agent already running there.
     launch: params.terminal

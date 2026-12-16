@@ -4,6 +4,8 @@ import type { AgentMessageSender } from './agent-session-message-source'
 export type AgentJournalAgentStartItem = {
   kind: 'agent-start'
   dispatchId: string
+  /** The worker started without a tab; its parent row offers the transcript. */
+  inline?: true
   worker: AgentMessageSender
   task: string
   /** A message to a finished worker continued it: the Dispatch it followed, and whether its conversation reopened. */

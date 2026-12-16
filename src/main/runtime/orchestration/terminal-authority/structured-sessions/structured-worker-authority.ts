@@ -19,10 +19,7 @@ import {
   type LineageRunningSession,
   type RunningStructuredSession
 } from '../../addressing/session-lineage/structured-session-lineage'
-import {
-  tabRetiredFromHostAndTeammateList,
-  structuredWorkerAddressable
-} from './structured-worker-custody'
+import { workerChatClosed, structuredWorkerAddressable } from './structured-worker-custody'
 import {
   captureAgentSessionRecordInputs,
   captureStructuredWorkerReadInputs,
@@ -184,7 +181,13 @@ export function holdStructuredWorker(
   if ('refusal' in located) {
     return { kind: 'unverifiable', identity, reason: located.reason, refusal: located.refusal }
   }
-  const addressable = structuredWorkerAddressable(db, located.running, row, context?.visibility)
+  const addressable = structuredWorkerAddressable(
+    db,
+    located.running,
+    row,
+    context?.visibility,
+    identity.inline
+  )
   if (addressable === null) {
     return {
       kind: 'unverifiable',
@@ -294,7 +297,7 @@ export function observeStructuredSession(sessionId: string): StructuredWorkerObs
   if (record.ownerObservation.claimStatus === 'released' && record.ownerObservation.deathEvidence) {
     return { status: 'exited' }
   }
-  if (record.neverStarted && tabRetiredFromHostAndTeammateList(host, sessionId, record.location)) {
+  if (record.neverStarted && workerChatClosed(host, sessionId, record.location)) {
     // A never-reserved session has no death evidence; with its tab retired nothing can start it.
     // hasSession only means an open conversation, which any history read creates.
     return { status: 'exited' }

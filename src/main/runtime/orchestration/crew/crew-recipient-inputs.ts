@@ -59,15 +59,16 @@ export function createCrewRecipientInputs(
     }
     return visible
   }
+  const chatHeld = (id: string) => {
+    visibility()
+    return listed.has(id) || records?.isSessionInBackground?.(id) === true
+  }
   const {
     keyFor,
     prepare: prepareIdentities,
     covered: identityCovered,
     livePane
-  } = createCrewRecipientWorkerFacts(query, running, canonical, () => {
-    visibility()
-    return listed
-  })
+  } = createCrewRecipientWorkerFacts(query, running, canonical, chatHeld)
   const currentRuns = (selected: Key[]) => {
     const missing = selected.filter((key) => !runs.has(sourceKey(key)))
     if (!missing.length) {
@@ -197,9 +198,7 @@ export function createCrewRecipientInputs(
         (liveId) => keyFor(liveId) !== undefined,
         () => {
           const visible = visibility()
-          return visible
-            ? { present: visible.present, isListed: (id: string) => listed.has(id) }
-            : undefined
+          return visible ? { present: visible.present, isListed: chatHeld } : undefined
         }
       ).kind === 'reachable'
     )
@@ -246,10 +245,7 @@ export function createCrewRecipientInputs(
   const { finish, prepareExplicit, explicit, qualification } = createCrewRecipientMailboxSelection({
     query,
     running,
-    listedSessions: () => {
-      visibility()
-      return listed
-    },
+    chatHeld,
     currentRuns,
     currentRun,
     keyForInput,

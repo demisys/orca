@@ -104,6 +104,7 @@ export function NativeChatAgentMessageRow({
   spokenState,
   action,
   details,
+  afterDetails,
   clampDetails = true,
   detailsAreRows = false,
   disclosureKey,
@@ -136,6 +137,8 @@ export function NativeChatAgentMessageRow({
   action?: React.ReactNode
   /** Null when there is nothing to open. */
   details: React.ReactNode | null
+  /** Activity loads only on deliberate expansion, not when Find unfolds every row. */
+  afterDetails?: React.ReactNode
   clampDetails?: boolean
   detailsAreRows?: boolean
   disclosureKey: string
@@ -354,6 +357,7 @@ export function NativeChatAgentMessageRow({
           {details}
         </NativeChatEventDetails>
       ) : null}
+      {open && !findActive ? afterDetails : null}
     </div>
   )
 }

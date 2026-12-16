@@ -22,6 +22,7 @@ type WorkerSurfaceFactoryArgs = {
   dispatchId: string
   taskId: string
   parentPermission?: CoordinatorChatPermission
+  params: { inline?: true }
   launch: { preferences?: AgentLaunchPreferences }
   effects: WorkerEffect[]
 }
@@ -55,6 +56,7 @@ export function workerSurfaceFactory(
         parentPermission: args.parentPermission,
         ...(args.launch.preferences ? { launchPreferences: args.launch.preferences } : {}),
         effects: args.effects,
+        inline: args.params.inline,
         person: workerTabPerson(args.runtime.bots.list(), dispatch, worktreeId)
       })
       onStructuredSession(session)

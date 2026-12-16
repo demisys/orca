@@ -174,6 +174,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
   MessageBody,
   z.object({
     kind: z.literal('agent-start'),
+    inline: z.literal(true).optional(),
     dispatchId: z.string().min(1),
     task: z.string(),
     agent: z.string().min(1).optional()

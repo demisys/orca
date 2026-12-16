@@ -4855,6 +4855,8 @@ const ORCHESTRATION_MARKDOWN = [
   "and terminals it created without `--keep-open` (workers started before this version,",
   "or on a legacy paired host, have none); a failed setup stays open.",
   "`send` reopens a closed worker when you need it again.",
+  "From a chat, use `--inline` for a review in your workspace to show the worker in",
+  "your chat without opening a tab. Terminal workers still open as usual.",
   "Start a worker in your workspace with `--keep-open` when the user will keep using",
   "its chat after it reports: they want to watch it or talk to it. To keep one already",
   "started, run",
