@@ -1,6 +1,6 @@
 import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import { getNativeChatAgentProfile } from '../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
-import { isNativeChatSkillForAgent } from '../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
+import { nativeChatSkillsForAgent } from '../../../../../shared/native-chat/input/commands/native-chat-skill-visibility'
 import { boundPickerText } from '../../../../../shared/native-chat/input/composer/bound-picker-text'
 import {
   isTokenSafe,
@@ -57,11 +57,9 @@ export function compactSkillDiscoveryReply(
 
   const namePrefix = agent ? (getNativeChatAgentProfile(agent)?.skillNamePrefix ?? '') : ''
   const skills: CompactDiscoveredSkill[] = []
-  for (const skill of result.skills) {
+  const candidates = agent ? nativeChatSkillsForAgent(agent, result) : result.skills
+  for (const skill of candidates) {
     if (!skill.installed) {
-      continue
-    }
-    if (agent && !isNativeChatSkillForAgent(agent, skill, result)) {
       continue
     }
     const description = boundPickerText(skill.description)

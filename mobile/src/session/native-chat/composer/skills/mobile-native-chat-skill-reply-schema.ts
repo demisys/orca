@@ -33,6 +33,18 @@ const legacySkillRowSchema = z.looseObject({
   pluginName: salvagedOptional('pluginName', z.string()),
   rootPath: z.string(),
   rootPaths: z.array(z.string()).optional(),
+  freehandName: salvagedOptional('freehandName', z.string().nullable()),
+  inferredDescription: salvagedOptional('inferredDescription', z.literal(true)),
+  locations: salvagedOptional(
+    'locations',
+    z.array(
+      z.object({
+        rootPath: z.string(),
+        directoryPath: z.string(),
+        skillFilePath: z.string()
+      })
+    )
+  ),
   directoryPath: z.string(),
   skillFilePath: z.string(),
   installed: z.boolean(),

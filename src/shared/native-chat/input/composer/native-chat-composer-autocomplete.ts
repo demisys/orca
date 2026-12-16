@@ -185,6 +185,9 @@ export function nativeChatPickerScannedSkills(
   if (!profile) {
     return []
   }
+  if (profile.skillSourceOwner === 'freehand') {
+    return skills
+  }
   const namePrefix = profile.skillNamePrefix ?? ''
   return skills.map((skill) => {
     const name = `${namePrefix}${pluginSkillName(skill) ?? skill.name}`

@@ -8,6 +8,14 @@ function skillDescription(quotedDescription: string): string | null {
 }
 
 describe('skill frontmatter', () => {
+  it('keeps a spaced name key authoritative over the Markdown heading', () => {
+    expect(
+      summarizeSkillMarkdown(
+        '---\nname : declared\ndescription : Use this skill\n---\n# Another name'
+      )
+    ).toEqual({ name: 'declared', description: 'Use this skill' })
+  })
+
   it('reads the escapes inside a double-quoted description', () => {
     expect(skillDescription('"Say \\"build the quote,\\" or pass C:\\\\jobs."')).toBe(
       'Say "build the quote," or pass C:\\jobs.'

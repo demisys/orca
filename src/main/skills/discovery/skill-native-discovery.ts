@@ -12,6 +12,7 @@ import type {
 import { buildSkillDiscoverySources, type SkillScanRoot } from './skill-discovery-sources'
 import { withoutLinkedDefaultHomes } from './skill-relocated-home-roots'
 import {
+  mergeSkillLocations,
   sortDiscoveredSkills,
   sortSkillDiscoverySources,
   sourceKindForSkill,
@@ -107,7 +108,10 @@ async function scanRoot(
   summaryReads: SkillSummaryReads
 ): Promise<ScannedSkill[]> {
   const maxDepth = skillDirectoryMaxDepth(root.sourceKind)
-  const skillFiles = await findSkillFiles(root.path, maxDepth, signal, { rejectUnreadableRoot })
+  const skillFiles = await findSkillFiles(root.path, maxDepth, signal, {
+    rejectUnreadableRoot,
+    retainDirectAliases: true
+  })
   // Bound per-package metadata fan-out so one large root cannot occupy every core.
   const skills = await runSkillCandidateTasks(
     skillFiles.map((skillFilePath) => async (): Promise<ScannedSkill | null> => {
@@ -127,9 +131,8 @@ async function scanRoot(
       const sourceKind = sourceKindForSkill(root, skillFilePath, { relative, sep })
       return {
         id: stablePathId(canonicalSkillFilePath),
+        ...summary,
         name: summary.name ?? basename(directoryPath),
-        ...(summary.bundledName ? { bundledName: summary.bundledName } : {}),
-        description: summary.description,
         // Copy shared root tags before merges so siblings cannot mutate one another.
         providers: [...root.providers],
         sourceKind,
@@ -139,7 +142,6 @@ async function scanRoot(
         directoryPath,
         skillFilePath,
         installed: true,
-        updatedAt: summary.updatedAt,
         canonicalSkillFilePath
       } satisfies ScannedSkill
     })
@@ -196,9 +198,7 @@ function mergeScannedSkill(seen: Map<string, DiscoveredSkill>, skill: ScannedSki
     })
     return
   }
-  if (existing.rootPaths && !existing.rootPaths.includes(skill.rootPath)) {
-    existing.rootPaths.push(skill.rootPath)
-  }
+  mergeSkillLocations(existing, skill)
   if (
     basename(skill.directoryPath) === skill.name &&
     bundledSkillNames(existing.name).slice(1).includes(basename(existing.directoryPath))

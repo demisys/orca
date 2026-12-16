@@ -31,7 +31,7 @@ export function locatedPickerSkill(
 
 type ReportedSkillCopy = Pick<
   NativeChatSessionSkill,
-  'description' | 'argumentHint' | 'unavailableReason'
+  'description' | 'argumentHint' | 'unavailableReason' | 'skillSource'
 >
 
 function argumentHintCopy(reported: ReportedSkillCopy | undefined): { argumentHint?: string } {
@@ -45,8 +45,10 @@ export function withReportedSkillCopy(
   skill: Extract<NativeChatPickerItem, { kind: 'skill' }>,
   reported: ReportedSkillCopy | undefined
 ): Extract<NativeChatPickerItem, { kind: 'skill' }> {
+  // A name match on disk may be a different, untrusted installation.
+  const scannedDescription = reported?.skillSource ? null : skill.description
   const description =
-    skill.description ??
+    scannedDescription ??
     (reported?.description
       ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(reported.description), 240)
       : null)
@@ -55,6 +57,7 @@ export function withReportedSkillCopy(
     : ''
   return {
     ...skill,
+    ...(reported?.skillSource ? { sources: [reported.skillSource] } : {}),
     ...(unavailableReason
       ? { description: unavailableReason, unavailableReason }
       : { description }),

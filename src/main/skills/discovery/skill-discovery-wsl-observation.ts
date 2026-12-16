@@ -1,5 +1,5 @@
 import { posix as pathPosix } from 'node:path'
-import { summarizeSkillMarkdown } from '../../../shared/skills/discovery/skill-metadata'
+import { summarizeDiscoveredSkill } from '../../../shared/skills/discovery/skill-metadata'
 import type {
   DiscoveredSkill,
   SkillDiscoveryResult,
@@ -7,6 +7,7 @@ import type {
   SkillSourceKind
 } from '../../../shared/skills/discovery/skills'
 import {
+  mergeSkillLocations,
   sortDiscoveredSkills,
   sortSkillDiscoverySources,
   sourceKindForSkill,
@@ -46,7 +47,7 @@ export function readWslSkillDiscoveryObservation(
   // The script sends a linked file's text once; its other rows arrive empty and reuse it.
   const summaries = new Map<
     string,
-    { summary: ReturnType<typeof summarizeSkillMarkdown>; bundledName?: string }
+    { summary: ReturnType<typeof summarizeDiscoveredSkill>; bundledName?: string }
   >()
   let index = 0
   while (index < fields.length && fields[index]) {
@@ -71,7 +72,7 @@ export function readWslSkillDiscoveryObservation(
     let read = encodedMarkdown ? undefined : summaries.get(canonicalSkillFilePath)
     if (!read) {
       const markdown = Buffer.from(encodedMarkdown, 'base64').toString('utf8')
-      const summary = summarizeSkillMarkdown(markdown)
+      const summary = summarizeDiscoveredSkill(markdown)
       read = { summary, bundledName: bundledSkillDiscoveryName(summary.name, markdown) }
       summaries.set(canonicalSkillFilePath, read)
     }
@@ -83,9 +84,9 @@ export function readWslSkillDiscoveryObservation(
       canonicalSkillFilePath,
       skill: {
         id: stablePathId(canonicalSkillFilePath),
+        ...summary,
         name: summary.name ?? directoryName,
         ...(bundledName ? { bundledName } : {}),
-        description: summary.description,
         // Copy shared root tags so later merges cannot mutate sibling skills/sources.
         providers: [...root.providers],
         sourceKind,
@@ -142,6 +143,7 @@ export function projectWslSkillDiscovery(
     // Filter aliases before deduplication; each name/source may select a different row.
     const existing = skillsByCanonicalPath.get(canonicalSkillFilePath)
     if (existing) {
+      mergeSkillLocations(existing, skill)
       if (
         pathPosix.basename(skill.directoryPath) === skill.name &&
         bundledSkillNames(existing.name)
@@ -150,12 +152,6 @@ export function projectWslSkillDiscovery(
       ) {
         existing.directoryPath = skill.directoryPath
         existing.skillFilePath = skill.skillFilePath
-      }
-      const existingRoots = (existing.rootPaths ??= [existing.rootPath])
-      for (const rootPath of skill.rootPaths ?? [skill.rootPath]) {
-        if (!existingRoots.includes(rootPath)) {
-          existingRoots.push(rootPath)
-        }
       }
       for (const provider of skill.providers) {
         if (!existing.providers.includes(provider)) {

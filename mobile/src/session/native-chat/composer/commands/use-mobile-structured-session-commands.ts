@@ -36,6 +36,12 @@ const sessionCommandsSchema = z.looseObject({
         description: z.string().optional(),
         argumentHint: z.string().optional(),
         path: z.string().optional(),
+        skillSource: z
+          .object({
+            sourceKind: z.enum(['home', 'repo']),
+            skillFilePath: z.string().optional()
+          })
+          .optional(),
         unavailableReason: z.string().optional(),
         mcp: z.literal(true).optional()
       })

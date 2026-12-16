@@ -1,6 +1,7 @@
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import type { AgentSessionSlashCommand } from '../../../agent-session/agent-session-wire'
 import type { DiscoveredSkill, SkillDiscoveryResult } from '../../../skills/discovery/skills'
+import { freehandSkillLocations } from './freehand-chat-skills'
 import { getNativeChatAgentProfile, readsSkillSource } from './native-chat-agent-profiles'
 import { classifyPickerCommands } from '../composer/native-chat-picker-items'
 import {
@@ -9,6 +10,17 @@ import {
   type SlashCommandSuggestion
 } from './native-chat-slash-commands'
 import { isStructuredAgentSessionComposerCommand } from '../../../agent-session/view/structured-agent-session-composer'
+
+export function nativeChatSkillsForAgent(
+  agent: AgentType,
+  result: Pick<SkillDiscoveryResult, 'skills' | 'sources'>
+): DiscoveredSkill[] {
+  const profile = getNativeChatAgentProfile(agent)
+  if (profile?.skillSourceOwner === 'freehand') {
+    return result.skills.flatMap((skill) => freehandSkillLocations(profile, skill, result.sources))
+  }
+  return result.skills.filter((skill) => isNativeChatSkillForAgent(agent, skill, result))
+}
 
 export function isNativeChatSkillForAgent(
   agent: AgentType,
@@ -24,6 +36,9 @@ export function isNativeChatSkillForAgent(
       agent === 'codex' &&
       (skill.providers.includes('codex') || skill.providers.includes('agent-skills'))
     )
+  }
+  if (profile.skillSourceOwner === 'freehand') {
+    return freehandSkillLocations(profile, skill, result.sources).length > 0
   }
   // Canonical dedup may hide alternate symlink roots, and two sources can share a path (a project
   // in the home folder); any one that grants visibility counts, regardless of scan order.

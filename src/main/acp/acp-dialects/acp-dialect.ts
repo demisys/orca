@@ -24,6 +24,7 @@ import type {
   StructuredAgentSwitchedEffort
 } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionCommandOrigin } from '../../../shared/agent-session/agent-session-command-wire'
 import type {
   AvailableCommand,
   ClientCapabilities,
@@ -427,6 +428,8 @@ export type AcpDialect = {
   withheldCommands?: readonly string[]
   /** Which sign-in a not-signed-in chat needs; absent is the agent's usual one. */
   signInAccount?: AgentSessionAccountKind
+  /** The provider's explicit origin for a name-invoked command. */
+  commandOrigin?(command: AvailableCommand): AgentSessionCommandOrigin | undefined
   /** A session row's own description when the row is one of the agent's skills; null for a command. */
   skillDescription?(command: AvailableCommand): string | null
   /** Which session rows are the agent's own built-ins, given this process's initialize response. */

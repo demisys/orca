@@ -5,13 +5,14 @@ import {
   skipMarkdownLineBreak
 } from '../../markdown/markdown-fence-scanner'
 import { ownRetainedString } from '../../text/own-retained-string'
-import type { SkillFrontmatterSummary } from './skills'
+import { declaredFreehandSkillName } from './freehand-skill-name'
+import type { SkillFrontmatterSummary, SkillMetadataProvenance } from './skills'
 
 type FrontmatterValue = string | string[]
 
 // Captures the optional indentation indicator, which YAML allows before or after the chomping one.
 const BLOCK_SCALAR_HEADER = /^[|>](?:([1-9])[+-]?|[+-]([1-9])?)?(?:\s+#.*)?$/
-const NESTED_MAPPING_KEY = /^[A-Za-z0-9_-]+:(?:\s|$)/
+const NESTED_MAPPING_KEY = /^[A-Za-z0-9_-]+[ \t]*:(?:\s|$)/
 const DOUBLE_QUOTED_SCALAR = /^"((?:[^"\\]|\\[\s\S])*)"(?:\s+#[\s\S]*)?$/
 const SINGLE_QUOTED_SCALAR = /^'((?:[^']|'')*)'(?:\s+#[\s\S]*)?$/
 
@@ -61,7 +62,7 @@ function parseYamlFrontmatter(raw: string): Record<string, FrontmatterValue> {
   let index = 0
   while (index < lines.length) {
     const line = lines[index]
-    const match = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line)
+    const match = /^([A-Za-z0-9_-]+)[ \t]*:\s*(.*)$/.exec(line)
     if (!match) {
       index += 1
       continue
@@ -189,6 +190,22 @@ function readBodyFallbacks(
 }
 
 export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummary {
+  const { name, description } = summarizeYamlAndBody(markdown)
+  return { name, description }
+}
+
+export function summarizeDiscoveredSkill(
+  markdown: string
+): SkillFrontmatterSummary & SkillMetadataProvenance {
+  const summary = summarizeYamlAndBody(markdown)
+  const freehandName = declaredFreehandSkillName(markdown)
+  if (freehandName !== undefined) {
+    summary.freehandName = freehandName === null ? null : ownRetainedString(freehandName)
+  }
+  return summary
+}
+
+function summarizeYamlAndBody(markdown: string): SkillFrontmatterSummary & SkillMetadataProvenance {
   const normalized = markdown.replace(/^\uFEFF/, '')
   const frontmatterMatch = /^---\s*\n([\s\S]*?)\n---\s*(?:\n|$)/.exec(normalized)
   const body = frontmatterMatch ? normalized.slice(frontmatterMatch[0].length) : normalized
@@ -204,7 +221,8 @@ export function summarizeSkillMarkdown(markdown: string): SkillFrontmatterSummar
   // Cached summaries must not pin the decoded SKILL.md they were sliced from.
   return {
     name: name ? ownRetainedString(name) : null,
-    description: description ? ownRetainedString(description) : null
+    description: description ? ownRetainedString(description) : null,
+    ...(!declaredDescription && description ? { inferredDescription: true } : {})
   }
 }
 

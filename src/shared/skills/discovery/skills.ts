@@ -8,7 +8,16 @@ export type SkillProvider = 'codex' | 'claude' | 'agent-skills'
 
 export type SkillSourceKind = 'home' | 'repo' | 'bundled' | 'plugin'
 
-export type DiscoveredSkill = {
+/** Discovery preserves distinctions that YAML normalization and body fallbacks would erase. */
+export type SkillMetadataProvenance = {
+  /** Absent uses each installation folder; null means an invalid explicit FreeHand name. */
+  freehandName?: string | null
+  inferredDescription?: true
+}
+
+export type SkillLocation = Pick<DiscoveredSkill, 'rootPath' | 'directoryPath' | 'skillFilePath'>
+
+export type DiscoveredSkill = SkillMetadataProvenance & {
   id: string
   name: string
   /** Hash-verified bundled identity for an installation under a former name. */
@@ -22,6 +31,8 @@ export type DiscoveredSkill = {
   rootPath: string
   /** Retain co-owning roots during canonical-path dedup or symlinked skills lose agents. */
   rootPaths?: string[]
+  /** Only for a shared file: each actual path can have its own folder name and depth. */
+  locations?: SkillLocation[]
   directoryPath: string
   skillFilePath: string
   installed: boolean

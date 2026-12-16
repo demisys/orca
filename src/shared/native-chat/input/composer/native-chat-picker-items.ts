@@ -36,7 +36,7 @@ export type NativeChatPickerItem =
       description: string | null
       /** How the session says the skill is invoked, e.g. `<target>`. */
       argumentHint?: string
-      sources: { sourceKind: SkillSourceKind; skillFilePath: string }[]
+      sources: { sourceKind: SkillSourceKind; skillFilePath?: string }[]
       /** The file the agent selects this skill by, when the agent reported it; a pick sends it. */
       path?: string
       /** Distinguishes same-named reported files independently of description or scanner scope. */

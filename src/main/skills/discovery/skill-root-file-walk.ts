@@ -25,6 +25,8 @@ function isWithinDepth(rootPath: string, childPath: string, maxDepth: number): b
 export type SkillFileWalkOptions = {
   skipHiddenDirectories?: boolean
   stopAtSkillDirectories?: boolean
+  /** Keep each direct SKILL.md alias for callers that merge locations after the walk. */
+  retainDirectAliases?: boolean
   /** Reject with SkillRootUnreadableError when the root fails to list for any reason but absence. */
   rejectUnreadableRoot?: boolean
 }
@@ -85,17 +87,24 @@ export async function findSkillFiles(
   async function visit(dirPath: string, order: WalkOrder): Promise<void> {
     // Reject on abort; a cached truncated listing would falsely report skills removed.
     signal?.throwIfAborted()
-    const { resolvedPath: resolvedDirPath, entries } = await readAhead.claim(dirPath, order)
-    if (resolvedDirPath === null || visitedDirectoryPaths.has(resolvedDirPath)) {
+    const { resolvedPath, entries } = await readAhead.claim(dirPath, order)
+    if (resolvedPath === null || !entries) {
       readAhead.drop(dirPath)
       return
     }
-    visitedDirectoryPaths.add(resolvedDirPath)
-    if (!entries) {
-      return
+    const visited = visitedDirectoryPaths.has(resolvedPath)
+    if (visited) {
+      readAhead.drop(dirPath)
+      if (!options.retainDirectAliases || order.length !== 1) {
+        return
+      }
     }
-    const childIndexes = new Set(enteredChildIndexes(rootPath, maxDepth, dirPath, entries, options))
-    const leaf = options.stopAtSkillDirectories === true && holdsSkillFile(entries)
+    visitedDirectoryPaths.add(resolvedPath)
+    // An alias may supply another command name, but never descend into its children again.
+    const leaf = visited || (options.stopAtSkillDirectories === true && holdsSkillFile(entries))
+    const childIndexes = leaf
+      ? undefined
+      : new Set(enteredChildIndexes(rootPath, maxDepth, dirPath, entries, options))
     for (const [index, entry] of entries.entries()) {
       signal?.throwIfAborted()
       // Hide transaction siblings so in-flight skills cannot appear twice or be deleted again.
@@ -120,7 +129,7 @@ export async function findSkillFiles(
         continue
       }
       if (entry.isDirectory()) {
-        if (childIndexes.has(index)) {
+        if (childIndexes?.has(index)) {
           await visit(entryPath, [...order, index])
         }
         continue

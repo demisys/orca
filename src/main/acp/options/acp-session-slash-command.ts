@@ -12,14 +12,16 @@ export function isAcpWithheldCommand(
 /** One reported session row as the chat's command or skill. */
 export function acpSessionSlashCommand(
   command: AvailableCommand,
-  dialect: Pick<AcpDialect, 'skillDescription'>,
+  dialect: Pick<AcpDialect, 'skillDescription' | 'commandOrigin'>,
   builtin: boolean
 ): AgentSessionSlashCommand {
+  const origin = dialect.commandOrigin?.(command)
   const skillDescription = dialect.skillDescription?.(command) ?? null
   const description = skillDescription ?? command.description
   return {
     name: command.name,
-    kind: skillDescription === null ? 'command' : 'skill',
+    kind: origin?.skillSource !== undefined || skillDescription !== null ? 'skill' : 'command',
+    ...origin,
     ...(description ? { description } : {}),
     ...(command.input?.hint ? { argumentHint: command.input.hint } : {}),
     ...(builtin ? { builtin: true as const } : {})
