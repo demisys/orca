@@ -1,7 +1,14 @@
 import { removeGroupLayoutLeaf } from '../tab-groups/tab-group-layout-tree'
-import { withoutKey } from '../persistence/stored-record-fields'
-import { layoutContainsLeafId, removeLayoutLeaf } from '../terminal-topology/terminal-pane-tree'
+import { keptAfterEditorClose } from '../editor-tabs/workspace-layout-editor-tab-file'
+import { filterRecord, withoutKey } from '../persistence/stored-record-fields'
+import {
+  collectLayoutLeafIdsInOrder,
+  layoutContainsLeafId,
+  removeLayoutLeaf
+} from '../terminal-topology/terminal-pane-tree'
 import type {
+  LayoutTab,
+  LayoutClosedTab,
   LayoutTerminalTab,
   WorkspaceLayout,
   WorkspaceLayoutModel
@@ -58,6 +65,55 @@ export function withWorkspace(
   workspace: WorkspaceLayout
 ): WorkspaceLayoutModel {
   return { ...model, workspaces: { ...model.workspaces, [workspaceKey]: workspace } }
+}
+
+/** Removes a tab and its content record; a terminal tab's pane data goes with it. */
+export function closeTab(
+  model: WorkspaceLayoutModel,
+  key: string,
+  tab: LayoutTab
+): WorkspaceLayoutModel {
+  const workspace = model.workspaces[key]!
+  const tabId = tab.id
+  let next: WorkspaceLayout = removeTabFromWorkspace(workspace, tabId)
+  if (tab.kind === 'terminal' && next.leaves) {
+    const leafIds = collectLayoutLeafIdsInOrder(tab.panes.root)
+    next = { ...next, leaves: filterRecord(next.leaves, (leafId) => !leafIds.includes(leafId)) }
+  }
+  if (
+    tab.kind === 'editor' &&
+    next.editorFiles &&
+    !next.tabs.some((entry) => entry.entityId === tab.entityId)
+  ) {
+    next = {
+      ...next,
+      editorFiles: next.editorFiles.filter(
+        // Keep dropped tabs in the closed-tab list.
+        keptAfterEditorClose(workspace, next, tab.entityId)
+      )
+    }
+  }
+  if (next.editorViews) {
+    next = { ...next, editorViews: withoutKey(next.editorViews, tabId) }
+  }
+  if (tab.kind === 'browser' && next.browserTabs) {
+    next = { ...next, browserTabs: next.browserTabs.filter((entry) => entry.id !== tab.entityId) }
+  }
+  return withWorkspace(model, key, next)
+}
+
+export function recordClosedTerminalTabs(
+  model: WorkspaceLayoutModel,
+  key: string,
+  tabIds: readonly string[],
+  record: LayoutClosedTab
+): WorkspaceLayoutModel {
+  const workspace = model.workspaces[key]!
+  const closedTerminalTabs = { ...workspace.closedTerminalTabs }
+  for (const tabId of tabIds) {
+    closedTerminalTabs[tabId] = record
+  }
+  return withWorkspace(model, key, { ...workspace, closedTerminalTabs })
 }
 
 /** Removes one pane and its data; a tab left without panes closes. */

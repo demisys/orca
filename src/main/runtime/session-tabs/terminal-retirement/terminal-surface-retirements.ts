@@ -12,15 +12,73 @@ import {
   forgetClosedPaneOfExit,
   type ClosedPaneOfExit
 } from '../../terminal/lifecycle/closed-pane-of-exited-pty'
+import { findUnifiedTerminalTabs } from '../../../../shared/workspace-session/workspace-session-terminal-tab-close'
+import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { closeTerminalSurfaceInWorkspaceSession } from '../../terminal/surface/terminal-surface-close'
+import { capturePersistedTerminalTabCopy } from '../../terminal/surface/workspace-session-terminal-tab-retirement-identity'
 import { retireTerminalSurfaceFromPersistence } from '../../terminal/surface/mobile-session-terminal-persistence-retirement'
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 import { attachRetirementProofsToSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement-proof'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { fenceExitClosedPane } from '../../../persistence/terminal-topology/pane-ownership/closed-pane-binding-fence'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { LayoutStoppedPty } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { rowShareRef } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
 
+function retireDocksOfExitedTab(
+  before: WorkspaceSessionState,
+  after: WorkspaceSessionState,
+  { worktreeId, parentTabId }: RetiredTerminalSurface,
+  writtenRefs: Set<string>,
+  stops: LayoutStoppedPty[]
+): WorkspaceSessionState {
+  const remaining = after.tabsByWorktree[worktreeId] ?? []
+  if (
+    before === after ||
+    remaining.some((row) => row.id === parentTabId) ||
+    !before.tabsByWorktree[worktreeId]?.some((row) => row.id === parentTabId && !row.chatDock)
+  ) {
+    return after
+  }
+  const ownerIds = new Set([
+    parentTabId,
+    ...findUnifiedTerminalTabs(before, worktreeId, parentTabId).map((tab) => tab.id)
+  ])
+  let next = after
+  for (const { id, chatDock } of remaining) {
+    if (!chatDock || !ownerIds.has(chatDock.ownerTabId)) {
+      continue
+    }
+    const closed = closeTerminalSurfaceInWorkspaceSession(
+      next,
+      worktreeId,
+      { kind: 'tab', tabId: id },
+      { reason: 'cleanup' }
+    )
+    if (!closed.closed) {
+      continue
+    }
+    writtenRefs.add(rowShareRef(id))
+    const copy = capturePersistedTerminalTabCopy(next, worktreeId, id)!
+    const bindings = new Map([...copy.leaves.values()].map((leaf) => [leaf.ptyId, leaf]))
+    for (const ptyId of closed.ptyIdsToKill) {
+      const pane = bindings.get(ptyId)
+      if (
+        pane ||
+        (!copy.leaves.size && ptyId === copy.ptyId) ||
+        (ptyId === copy.remoteSessionId && parseAppSshPtyId(ptyId))
+      ) {
+        stops.push({ ptyId, worktreeId, incarnationId: pane?.incarnationId ?? undefined })
+      }
+    }
+    next = closed.session
+  }
+  return next
+}
+
 export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends OrcaRuntimeWithTouchMobileSessionTabsForWorktree {
+  protected abstract stopRetiredChatDockPtys(targets: readonly LayoutStoppedPty[]): Promise<void>
+
   protected abstract findHandleForPtyRecord(
     ...args: Parameters<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
   ): ReturnType<BindPtyIncarnationHandleMethods['findHandleForPtyRecord']>
@@ -34,7 +92,9 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
     accepted: RetiredTerminalSurface[]
     unpersisted: RetiredTerminalSurface[]
     kept: RetiredTerminalSurface[]
+    retiredDockPtys: LayoutStoppedPty[]
   } {
+    const retiredDockPtys: LayoutStoppedPty[] = []
     const accepted: RetiredTerminalSurface[] = []
     const unpersisted: RetiredTerminalSurface[] = []
     const kept: RetiredTerminalSurface[] = []
@@ -55,17 +115,18 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         kept.push(surface)
         continue
       }
-      const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {
-        const retired = retireTerminalSurfaceFromPersistence(session, surface)
-        return retired !== session &&
-          closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
-          ? forgetClosedPaneOfExit(retired, closedPane)
-          : retired
-      }
-      // The write touches only this workspace and the row's records.
       const written = {
         workspaces: new Set([surface.worktreeId]),
         refs: new Set([rowShareRef(surface.parentTabId)])
+      }
+      const dockStops: LayoutStoppedPty[] = []
+      const retire = (session: WorkspaceSessionState): WorkspaceSessionState => {
+        const retired = retireTerminalSurfaceFromPersistence(session, surface)
+        const next = retireDocksOfExitedTab(session, retired, surface, written.refs, dockStops)
+        return next !== session &&
+          closedPane?.paneKey === `${surface.parentTabId}:${surface.leafId}`
+          ? forgetClosedPaneOfExit(next, closedPane)
+          : next
       }
       try {
         // The existing catch handles a missing store setter.
@@ -73,6 +134,7 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
           continue
         }
         accepted.push(surface)
+        retiredDockPtys.push(...dockStops)
         if (exit) {
           fenceExitClosedPane(`${surface.parentTabId}:${surface.leafId}`)
         }
@@ -82,7 +144,7 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
         unpersisted.push(surface)
       }
     }
-    return { accepted, unpersisted, kept }
+    return { accepted, unpersisted, kept, retiredDockPtys }
   }
 
   // No rollback: failed writes retry retirement later, but the process is already gone.
@@ -196,7 +258,15 @@ export abstract class OrcaRuntimeWithPersistTerminalSurfaceRetirements extends O
       }
       this.publishRetiredTerminalSurfaceProofs(worktreeId, retirementProofs)
     }
-    return staged.accepted.length > 0 ? this.persistStagedTerminalSurfaceRetirements() : undefined
+    if (staged.accepted.length === 0) {
+      return undefined
+    }
+    const persisted = this.persistStagedTerminalSurfaceRetirements()
+    return staged.retiredDockPtys.length
+      ? Promise.all([persisted, this.stopRetiredChatDockPtys(staged.retiredDockPtys)]).then(
+          () => undefined
+        )
+      : persisted
   }
 
   /** Ships durable retirement proofs on their own frame when no surface removal carries them. */

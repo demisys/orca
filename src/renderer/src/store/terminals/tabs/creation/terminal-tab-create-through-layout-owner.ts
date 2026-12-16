@@ -121,24 +121,33 @@ export function recordCreatedTerminalTabInLayoutOwner(
   }
   const { workspace, ...rest } = command
   // Main starts the first terminal once it holds the tab; until it answers the pane waits for it.
-  const startsInMain =
-    start !== undefined &&
-    runtimeEnvironmentIdUnlessTwin(state, workspace) === null &&
-    windowTabStartsInMain(state, start.tab)
+  const local = start !== undefined && runtimeEnvironmentIdUnlessTwin(state, workspace) === null
+  const startsInMain = local && windowTabStartsInMain(state, start.tab)
+  // SSH and WSL start in the window, but only after main admits this dock rather than another's.
+  const waitsForDock = local && !startsInMain && !!command.creation?.chatDock
   // Before the pane mounts: its connect waits for main's answer, so it never starts this itself.
   const startup = startsInMain ? state.pendingStartupByTabId[command.tabId] : undefined
   const atFirstConnect = startsInMain && windowTabStartsAtFirstConnect(state, start.tab)
-  if (startsInMain) {
+  if (startsInMain || waitsForDock) {
     askMainToStartWindowTab(workspace, command.tabId, command.leafId, startup)
   }
   const windowStarts = (): void => {
-    if (start && startsInMain) {
+    if (startsInMain || waitsForDock) {
       windowStartsWindowTab(start.tab, command.leafId, startup)
     }
   }
+  const discard = (): void => state.closeTab(command.tabId, { reason: 'cleanup' })
   const sent = sendLayoutApply(state, workspace, rest, {
     // Main settled who starts it in the same call that wrote the tab, or wrote it unstarted.
-    apply: () => atFirstConnect && startPaneAtFirstConnect(`${command.tabId}:${command.leafId}`),
+    apply: (result) => {
+      if (command.creation?.chatDock && result.tabId !== command.tabId) {
+        discard()
+      } else if (atFirstConnect) {
+        startPaneAtFirstConnect(`${command.tabId}:${command.leafId}`)
+      } else if (waitsForDock) {
+        windowStarts()
+      }
+    },
     // Main's frame shows the tab: release its holds then, not after main's disk write.
     framed: {
       shows: () => layoutFrameTerminalTab(command.workspace, command.tabId) !== undefined,
@@ -147,7 +156,7 @@ export function recordCreatedTerminalTabInLayoutOwner(
     // A paired server may hold it: the pane starts its own terminal, as today.
     asToday: windowStarts,
     // Main refused the tab: it closes, so nobody starts it; its close drops the pane's latch.
-    refused: () => state.closeTab(command.tabId, { reason: 'cleanup' }),
+    refused: discard,
     drawn: true,
     ...(start && startsInMain && !atFirstConnect
       ? { call: () => createWindowTabInMain(start.store, start.tab, command, startup) }

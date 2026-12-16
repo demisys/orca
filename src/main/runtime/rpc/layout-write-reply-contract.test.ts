@@ -30,7 +30,7 @@ import { ALL_RPC_METHODS } from './methods/rpc-method-registry'
 
 const WS = WORKTREE_ID
 const OTHER_LEAF = '33333333-3333-4333-8333-333333333333'
-type CommandType = LayoutCommand['type'] | 'renameTabs'
+type CommandType = LayoutCommand['type'] | 'renameTabs' | 'createChatDockTerminal'
 
 /** One wire command per `layout.apply` type, against the fixture's split terminal tab. */
 // Typed loosely: the wire accepts shapes the runtime's types narrow; the first test parses each one.
@@ -40,6 +40,13 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     workspace: WS,
     tabId: 'tab-new',
     leafId: OTHER_LEAF
+  },
+  createChatDockTerminal: {
+    type: 'createChatDockTerminal',
+    workspace: WS,
+    tabId: 'dock',
+    leafId: OTHER_LEAF,
+    creation: { chatDock: { ownerTabId: TAB_ID } }
   },
   splitPane: {
     type: 'splitPane',

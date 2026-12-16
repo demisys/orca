@@ -70,6 +70,10 @@ export async function writeWindowTab(
       ? new Error('host_not_owned')
       : new WindowTabCreateRefusedError(reply.code)
   }
+  // A competing dock create can succeed with another pane. Never spawn under the losing IDs.
+  if (reply.result.tabId !== pane.tabId || reply.result.leafId !== pane.leafId) {
+    throw new WindowTabCreateRefusedError('tab_exists')
+  }
 }
 
 /** The one-call create's answer: a refusal or a failed start is an answer, so it keeps its frame. */

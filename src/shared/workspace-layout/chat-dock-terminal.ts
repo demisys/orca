@@ -13,6 +13,27 @@ export function findChatDockOwnerTab<T extends Pick<Tab, 'id' | 'entityId'>>(
   return unifiedTabs?.find((tab) => isChatDockOwner(tab, ownerTabId))
 }
 
+/** A dock has no group of its own. Its frame and PTYs follow the tab drawing its chat. */
+export function tabIdForGroupOwnership(
+  tabs: readonly Pick<Tab, 'id' | 'entityId'>[],
+  tab: { id: string; terminal?: Pick<TerminalTab, 'chatDock'> }
+): string {
+  const dock = tab.terminal?.chatDock
+  return (dock && findChatDockOwnerTab(tabs, dock.ownerTabId)?.id) ?? tab.id
+}
+
+/** Restored chats can have separate tab and entity IDs; either can be saved on a dock. */
+export function chatDockOwnerIdentity(
+  owner: Tab | undefined,
+  requestedId: string
+): Pick<Tab, 'id' | 'entityId'> {
+  return owner?.contentType === 'terminal' ||
+    owner?.contentType === 'agent-session' ||
+    owner?.contentType === 'room'
+    ? owner
+    : { id: requestedId, entityId: requestedId }
+}
+
 /** A docked shell whose chat is still open in the same workspace; once the chat is gone it surfaces as a plain tab. */
 export function isAttachedChatDock(
   tab: Pick<TerminalTab, 'chatDock'>,

@@ -1,3 +1,4 @@
+import { tabIdForGroupOwnership } from '../chat-dock-terminal'
 import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { PublishedWorkspaceLayout } from '../published-layout/workspace-layout-published'
 import { TAB_CONTENT_TRAITS } from '../tab-groups/tab-types'
@@ -22,7 +23,7 @@ export function projectLayoutGroups(
 ): PublishedWorkspaceLayout {
   const groups = layout.groups.filter((group) => visibleGroupIds.has(group.id))
   const tabIds = new Set(groups.flatMap((group) => group.tabIds))
-  const tabs = layout.tabs.filter((tab) => tabIds.has(tab.id))
+  const tabs = layout.tabs.filter((tab) => tabIds.has(tabIdForGroupOwnership(layout.tabs, tab)))
   const files = new Set(
     tabs.flatMap((tab) => {
       const file =

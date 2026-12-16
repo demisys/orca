@@ -19,6 +19,7 @@ import {
   WS
 } from '../../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
 import { translateSessionTabMove } from '../../../../shared/workspace-layout/old-client/old-client-method-translation'
+import { resolveSessionTabRow } from '../../../../shared/workspace-layout/old-client/old-client-session-tab-rows'
 import { projectSessionTabs } from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
 import { BLANK_BROWSER_TAB_STATE } from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
@@ -195,11 +196,14 @@ async function close(model: WorkspaceLayoutModel, name: Sample) {
   try {
     const result = await closeInMainLayout(
       {
-        panesOfTab: (id) => {
-          const tab = next.workspaces[WS]!.tabs.find((entry) => entry.id === id)
-          const leafIds =
-            tab?.kind === 'terminal' ? collectLayoutLeafIdsInOrder(tab.panes.root) : []
-          return leafIds.map((leafId) => ({ leafId, ptyId: null }))
+        surfaces: {
+          ownedTabOf: (key, id) => resolveSessionTabRow(next.workspaces[key]!, id)?.tab ?? null,
+          panesOfTab: (id) => {
+            const tab = next.workspaces[WS]!.tabs.find((entry) => entry.entityId === id)
+            const leafIds =
+              tab?.kind === 'terminal' ? collectLayoutLeafIdsInOrder(tab.panes.root) : []
+            return leafIds.map((leafId) => ({ leafId, ptyId: null }))
+          }
         },
         applyLayoutCommand: async (command) => {
           if (command.type !== 'closeTabs' && command.type !== 'closePane') {
@@ -209,7 +213,7 @@ async function close(model: WorkspaceLayoutModel, name: Sample) {
           next = applied.ok ? applied.model : next
           return applied
         },
-        stop: async () => ({ stopped: false }),
+        prepareStop: () => async () => ({ stopped: false }),
         remoteSessionIdOf: () => undefined
       },
       {

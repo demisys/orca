@@ -1,7 +1,8 @@
 // COMPAT(session-tabs-clients): translates session.tabs closes into layout commands; remove once no supported client (phone or older desktop) speaks session.tabs.
-// CLI/phone closes share main's closePane or closeTabs command; stop ended terminals here because layout close itself stops none.
+// Main retires any dependent dock first; CLI/phone closes also stop the addressed pane or tab.
 
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { MainSurfacePublisher } from '../../terminal/surface/main-terminal-surface-publisher'
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 // Type-only: the stops module sits late in the runtime's class chain, and this runs early in it.
 import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
@@ -10,10 +11,13 @@ import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-
 const NO_STOP: ExplicitCloseStop = { stopped: false }
 
 export type MainLayoutCloseHost = {
-  /** Every pane of a tab main owns, in pane order. */
-  panesOfTab: (tabId: string) => { leafId: string; ptyId: string | null }[]
+  surfaces: Pick<MainSurfacePublisher, 'panesOfTab' | 'ownedTabOf'>
   applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
-  stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
+  prepareStop: (
+    worktreeId: string,
+    ptyIds: string[],
+    addressedPtyId: string
+  ) => () => Promise<ExplicitCloseStop>
   /** The tab's saved remote session id, which a relay may still run with no pane bound to it. */
   remoteSessionIdOf: (tabId: string) => string | undefined
 }
@@ -50,7 +54,7 @@ export async function closeInMainLayout(
   host: MainLayoutCloseHost,
   target: MainLayoutCloseTarget
 ): Promise<MainLayoutClose | null> {
-  const panes = host.panesOfTab(target.tabId)
+  const panes = host.surfaces.panesOfTab(target.tabId)
   // Read before the close drops it. Only an SSH relay id is a durable identity worth a stop.
   const remoteSessionId = host.remoteSessionIdOf(target.tabId)
   const dormant = remoteSessionId && parseAppSshPtyId(remoteSessionId) ? [remoteSessionId] : []
@@ -58,13 +62,28 @@ export async function closeInMainLayout(
   if (!pane) {
     return null
   }
+  // Restored panes and SSH sessions use the terminal entity ID, not necessarily the layout tab ID.
+  const tab = host.surfaces.ownedTabOf(target.worktreeId, `${target.tabId}::${target.leafId}`)
+  if (tab?.kind !== 'terminal' || tab.entityId !== target.tabId) {
+    throw new Error('tab_not_found')
+  }
   const closesTab = target.wholeTab || panes.length <= 1
+  const addressedPtyId = target.addressedPtyId === undefined ? pane.ptyId : target.addressedPtyId
+  const ended = closesTab
+    ? [...new Set([...panes.flatMap((entry) => (entry.ptyId ? [entry.ptyId] : [])), ...dormant])]
+    : addressedPtyId
+      ? [addressedPtyId]
+      : []
+  const stopAddress = addressedPtyId ?? ended[0]
+  // Capture process identities before committing the close, which can wait on a dock shutdown.
+  const stopEnded =
+    target.stopEnded && stopAddress ? host.prepareStop(target.worktreeId, ended, stopAddress) : null
   const reply = await host.applyLayoutCommand(
     closesTab
       ? {
           type: 'closeTabs',
           workspace: target.worktreeId,
-          tabIds: [target.tabId],
+          tabIds: [tab.id],
           // Unforced closes keep a pinned tab, as the window-era closes refused it.
           refusePinned: !target.force,
           recordClose: target.recordClose
@@ -72,7 +91,7 @@ export async function closeInMainLayout(
       : {
           type: 'closePane',
           workspace: target.worktreeId,
-          tabId: target.tabId,
+          tabId: tab.id,
           leafId: target.leafId
         }
   )
@@ -86,14 +105,6 @@ export async function closeInMainLayout(
   if (reply.result.refused?.some((entry) => entry.code === 'tab_pinned')) {
     throw new Error('terminal_tab_pinned')
   }
-  const addressedPtyId = target.addressedPtyId === undefined ? pane.ptyId : target.addressedPtyId
-  const ended = closesTab
-    ? [...new Set([...panes.flatMap((entry) => (entry.ptyId ? [entry.ptyId] : [])), ...dormant])]
-    : addressedPtyId
-      ? [addressedPtyId]
-      : []
-  // Every terminal the close ends stops here, addressed or not.
-  const stopAddress = addressedPtyId ?? ended[0]
-  const stop = target.stopEnded && stopAddress ? await host.stop(ended, stopAddress) : NO_STOP
+  const stop = stopEnded ? await stopEnded() : NO_STOP
   return { outcome: 'closed', closesTab, addressedStop: addressedPtyId ? stop : NO_STOP }
 }

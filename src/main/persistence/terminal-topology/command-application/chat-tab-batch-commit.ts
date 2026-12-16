@@ -1,5 +1,6 @@
 // Commit a multi-partition chat-tab batch in one durable write with per-partition rollback.
 
+import type { LayoutStoppedPty } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import {
@@ -19,6 +20,7 @@ import { writeRestorable } from './restorable-write'
 export type ChatTabBatchOutcome = {
   refused: BatchedChatTabRefusal[]
   written: boolean
+  retiredDockPtys?: LayoutStoppedPty[]
 }
 
 /** Apply per-partition chat-tab batches in one durable write and return per-step refusals. */
@@ -86,8 +88,9 @@ export function applyChatTabBatch(
         }
       }
       const restores = [...viewRestores, ...sessionRestores]
+      const retiredDockPtys = changes.flatMap(({ change }) => change.effects?.retiredDockPtys ?? [])
       return {
-        value: { refused, written: true },
+        value: { refused, written: true, ...(retiredDockPtys.length ? { retiredDockPtys } : {}) },
         rollback: () => restores.forEach((restore) => restore()),
         writtenHostIds,
         writtenWorkspaces

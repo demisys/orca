@@ -65,7 +65,7 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
         remoteSessionIdOf: (worktreeId, tabId) =>
           this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
         applyLayoutCommand: (command) => this.applyLayoutCommand(command),
-        stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
+        prepareStop: (...args) => this.prepareMainLayoutStop(...args),
         describe: (...args) => this.describeTerminalClose(...args)
       },
       handle,
@@ -264,7 +264,7 @@ export abstract class OrcaRuntimeWithStopExplicitlyClosedTabPtys extends OrcaRun
         remoteSessionIdOf: (worktreeId, tabId) =>
           this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[tabId],
         applyLayoutCommand: (command) => this.applyLayoutCommand(command),
-        stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
+        prepareStop: (...args) => this.prepareMainLayoutStop(...args),
         describe: (...args) => this.describeTerminalClose(...args)
       },
       handle,

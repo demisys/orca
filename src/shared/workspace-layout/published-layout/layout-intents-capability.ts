@@ -11,3 +11,6 @@ export const LAYOUT_EMPTY_GROUPS_CAPABILITY = 'layout.emptyGroups.v1' as const
 
 // Paired-desktop pure-client contract: PublishedPane.terminalHandle on remote frames, viewId-scoped layout.reportView, and full remote layout.apply.
 export const LAYOUT_REMOTE_CLIENT_CAPABILITY = 'layout.remoteClient.v1' as const
+
+// Older layout.remoteClient servers silently strip chatDock and create a regular tab instead.
+export const LAYOUT_CHAT_DOCK_TERMINAL_CAPABILITY = 'layout.chatDockTerminal.v1' as const

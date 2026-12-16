@@ -315,6 +315,7 @@ export abstract class OrcaRuntimeWithCloseStructuredAgentSessionTab extends Orca
 
   private readonly queueChatTabChanges = StartupChatTabBatch.createRuntimeChatTabLayoutQueue({
     store: () => this.store,
+    stopRetiredChatDockPtys: (targets) => this.stopRetiredChatDockPtys(targets),
     sessionOf: (id) => this.getWorkspaceSessionForWorktree(id),
     hostIdOf: (id) => this.getWorkspaceSessionHostIdForWorktree(id),
     hostIdsForTab: (id, tabId) => this.getWorkspaceSessionHostIdsForTab(id, tabId),

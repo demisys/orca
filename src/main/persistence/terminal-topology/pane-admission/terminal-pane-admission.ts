@@ -1,6 +1,7 @@
 // Persist runtime pane membership before spawning through the same layout model used by client commands.
 
 import { randomUUID } from 'node:crypto'
+import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { locatePane } from '../../../../shared/workspace-layout/commands/workspace-layout-command-steps'
@@ -234,6 +235,10 @@ function applyToSession(
   }
   const applied = applyLayoutCommand(loaded.layout, command, {
     ...live,
+    relayPtyIdOf: (tabId) => {
+      const id = loaded.carried.remoteSessionIdsByTabId?.[tabId]
+      return id && parseAppSshPtyId(id) ? id : undefined
+    },
     mintId:
       import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test' ? oracleMintId : randomUUID,
     mintLeafId:

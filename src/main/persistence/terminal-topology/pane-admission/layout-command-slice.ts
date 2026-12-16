@@ -278,7 +278,10 @@ export function pruneClosedTabTombstonesForCommand(
   command: LayoutCommand,
   session: WorkspaceSessionState
 ): { session: WorkspaceSessionState; pruned: boolean } {
-  if (command.type !== 'closeTabs' || !command.recordClose) {
+  if (
+    command.type !== 'closeTabs' ||
+    (!command.recordClose && !session.closedTerminalTabTombstonesByTabId)
+  ) {
     return { session, pruned: false }
   }
   const records = session.closedTerminalTabTombstonesByTabId

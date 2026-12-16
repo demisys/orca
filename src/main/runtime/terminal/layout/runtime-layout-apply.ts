@@ -4,6 +4,7 @@ import type {
   CommandOf,
   LayoutApplyReply,
   LayoutCommand,
+  LayoutStoppedPty,
   RenameTabsCommand,
   UntitledTab
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
@@ -49,7 +50,8 @@ export async function applyWindowLayoutCommand(
   /** Agent status and orchestration records follow a pane moved into a new tab. */
   onPaneMoved: (move: TerminalLeafMoveRequest) => void = () => {},
   /** Layout-owner build: main's live facts in, the command's effects out (never in the reply). */
-  run?: LayoutCommandRunOptions
+  run?: LayoutCommandRunOptions,
+  stopRetiredChatDockPtys?: (targets: readonly LayoutStoppedPty[]) => Promise<void>
 ): Promise<LayoutApplyReply> {
   if (command.type === 'renameTabs') {
     return renameTabs(store, hostIdsFor, command)
@@ -89,11 +91,21 @@ export async function applyWindowLayoutCommand(
     // Window closes already confirmed/stopped terminals: force removal without killing shared PTYs. Honor pinned-tab refusals from CLI/new phones.
     // Read intent before close removes the record.
     const terminalTabId = terminalIdOf(store, hostIds[0], command.workspace, command.tabIds[0])
+    let retiredDockPtys: LayoutStoppedPty[] | undefined
     const reply = await store.applyLayoutCommand(
       { ...command, force: command.refusePinned ? command.force === true : true },
       holders,
-      run
+      {
+        ...run,
+        onEffects: (effects) => {
+          retiredDockPtys = effects.retiredDockPtys
+          run?.onEffects?.(effects)
+        }
+      }
     )
+    if (retiredDockPtys) {
+      await stopRetiredChatDockPtys?.(retiredDockPtys)
+    }
     // Cancel launches only for tabs actually closed; refused pinned tabs still receive theirs.
     if (
       command.recordClose === 'user' &&

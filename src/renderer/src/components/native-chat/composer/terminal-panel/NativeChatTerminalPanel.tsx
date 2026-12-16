@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
+import { useShallow } from '@/store/shallow'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { clampSidebarResizeWidth, useSidebarResize } from '@/hooks/useSidebarResize'
 import { cn } from '@/lib/class-names'
 import { findChatDockTerminal } from '@/store/terminals/tabs/creation/chat-dock-terminal-creation'
@@ -14,7 +17,10 @@ import {
   claimChatDockTerminalPortal
 } from './chat-dock-terminal-portal'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import { findChatDockOwnerTab } from '../../../../../../shared/workspace-layout/chat-dock-terminal'
+import {
+  chatDockOwnerIdentity,
+  findChatDockOwnerTab
+} from '../../../../../../shared/workspace-layout/chat-dock-terminal'
 import {
   consumeChatDockFocusOnMount,
   chatDockCreatedWorktree,
@@ -23,16 +29,26 @@ import {
 } from './native-chat-terminal-panel-state'
 
 /** The chat that owns a docked shell, by the workspace it runs in. */
-export type NativeChatTerminalDock = { worktreeId: string; ownerTabId: string }
+export type NativeChatTerminalDock = {
+  worktreeId: string
+  ownerTabId: string
+  ownerEntityId: string
+}
 
-function findChatTabWorktreeId(
-  unifiedTabsByWorktree: ReturnType<typeof useAppStore.getState>['unifiedTabsByWorktree'],
+function findChatTerminalDock(
+  unifiedTabsByWorktree: AppState['unifiedTabsByWorktree'],
   chatTabId: string
-): string | null {
+): NativeChatTerminalDock | null {
   // A teammate's viewed workspace only shows; a shell is never docked into their chat.
   for (const [worktreeId, tabs] of ownWorkspaceEntries(unifiedTabsByWorktree)) {
-    if (findChatDockOwnerTab(tabs, chatTabId)) {
-      return worktreeId
+    const tab = findChatDockOwnerTab(tabs, chatTabId)
+    if (tab) {
+      // The floating panel mounts its terminals outside the portal routing a dock needs.
+      if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
+        return null
+      }
+      const owner = chatDockOwnerIdentity(tab, chatTabId)
+      return { worktreeId, ownerTabId: owner.id, ownerEntityId: owner.entityId }
     }
   }
   return null
@@ -42,16 +58,9 @@ function findChatTabWorktreeId(
 export function useNativeChatTerminalDock(
   chatTabId: string | undefined
 ): NativeChatTerminalDock | null {
-  const worktreeId = useAppStore((s) =>
-    chatTabId ? findChatTabWorktreeId(s.unifiedTabsByWorktree, chatTabId) : null
-  )
-  return useMemo(
-    () =>
-      // The floating panel mounts its terminals outside the portal routing a dock needs.
-      chatTabId && worktreeId && worktreeId !== FLOATING_TERMINAL_WORKTREE_ID
-        ? { worktreeId, ownerTabId: chatTabId }
-        : null,
-    [chatTabId, worktreeId]
+  return useAppStoreKey(
+    'unifiedTabsByWorktree',
+    useShallow((tabs) => (chatTabId ? findChatTerminalDock(tabs, chatTabId) : null))
   )
 }
 
@@ -122,23 +131,30 @@ export function NativeChatTerminalPanel({
 }): React.JSX.Element {
   const t = useTranslate()
   const { worktreeId, ownerTabId } = dock
-  const createChatDockTerminal = useAppStore((s) => s.createChatDockTerminal)
-  const tabId = useAppStore((s) => findChatDockTerminal(s, worktreeId, ownerTabId)?.id ?? null)
-  // Created only by opening; a tab that vanishes afterwards means the shell exited.
+  const tabId = useAppStoreEntry(
+    'tabsByWorktree',
+    worktreeId,
+    (tabs) =>
+      findChatDockTerminal(tabs, { id: ownerTabId, entityId: dock.ownerEntityId })?.id ?? null
+  )
   useLayoutEffect(() => {
-    if (chatDockCreatedWorktree(ownerTabId) !== worktreeId) {
-      createChatDockTerminal(worktreeId, ownerTabId)
+    // A paired shell is absent until its first server frame. Only a subsequent absence is an exit.
+    if (tabId) {
       recordChatDockCreated(ownerTabId, worktreeId)
+      return
     }
-  }, [createChatDockTerminal, worktreeId, ownerTabId])
-  useEffect(() => {
-    // Live state: the render that ran this effect can predate the layout effect's create.
-    if (
-      tabId === null &&
-      chatDockCreatedWorktree(ownerTabId) === worktreeId &&
-      !findChatDockTerminal(useAppStore.getState(), worktreeId, ownerTabId)
-    ) {
+    if (chatDockCreatedWorktree(ownerTabId) === worktreeId) {
       onClose()
+      return
+    }
+    let current = true
+    void appStoreActions.createChatDockTerminal(worktreeId, ownerTabId).then((tab) => {
+      if (current && !tab) {
+        onClose()
+      }
+    })
+    return () => {
+      current = false
     }
   }, [tabId, worktreeId, ownerTabId, onClose])
 

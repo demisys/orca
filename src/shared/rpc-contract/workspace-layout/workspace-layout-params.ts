@@ -12,6 +12,7 @@ import { EditorFileRecord, EditorViewRecord } from './workspace-layout-editor-fi
 import { SetGroupRatiosCommand, SetPaneRatiosCommand } from './workspace-layout-ratio-params'
 import {
   ApplyDefaultTabsCommand,
+  CreateChatDockTerminalCommand,
   CreateTerminalTabCommand,
   NewGroupSplit
 } from './workspace-layout-terminal-tab-params'
@@ -227,6 +228,7 @@ function buildWorkspaceLayoutApplySchema() {
   return z.object({
     command: z.discriminatedUnion('type', [
       CreateTerminalTabCommand,
+      CreateChatDockTerminalCommand,
       pane.SplitPaneCommand,
       pane.ClosePaneCommand,
       pane.RenamePaneCommand,

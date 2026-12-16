@@ -115,7 +115,7 @@ function makeUnifiedTab(id: string, sortOrder: number) {
   }
 }
 
-async function localWorkspaceWithTabs(tabIds: readonly string[]) {
+function seedLocalWorkspace(tabIds: readonly string[]) {
   store.setState(store.getInitialState(), true)
   store.setState({
     activeWorktreeId: WT,
@@ -145,12 +145,64 @@ async function localWorkspaceWithTabs(tabIds: readonly string[]) {
     activeGroupIdByWorktree: { [WT]: GROUP },
     activeTabIdByWorktree: { [WT]: tabIds[0] ?? null }
   })
+}
+
+async function localWorkspaceWithTabs(tabIds: readonly string[]) {
+  seedLocalWorkspace(tabIds)
   main = await drawTabsFromMain(store)
 }
 
+it('reuses the paired dock of a restored terminal by its terminal ID', async () => {
+  seedLocalWorkspace(['unified'])
+  store.setState({
+    unifiedTabsByWorktree: { [WT]: [{ ...makeUnifiedTab('unified', 0), entityId: 'chat' }] },
+    tabsByWorktree: {
+      [WT]: [
+        makeTerminalTab('chat', 0),
+        { ...makeTerminalTab('dock', 1), chatDock: { ownerTabId: 'unified' } }
+      ]
+    }
+  })
+  main = await drawTabsFromMain(store)
+  const reopened = await store.getState().createChatDockTerminal(WT, 'chat')
+  expect(reopened?.id).toBe('dock')
+  expect(store.getState().tabsByWorktree[WT]?.map((tab) => tab.id)).toEqual(['chat', 'dock'])
+})
+
+it('reuses a locally restored session-ID dock through either owner ID', async () => {
+  seedLocalWorkspace(['chat'])
+  store.setState({
+    unifiedTabsByWorktree: {
+      [WT]: [
+        {
+          ...makeUnifiedTab('chat', 0),
+          contentType: 'agent-session',
+          entityId: 'session',
+          agentSessionAgent: 'claude'
+        }
+      ]
+    },
+    tabsByWorktree: {
+      [WT]: [{ ...makeTerminalTab('dock', 0), chatDock: { ownerTabId: 'session' } }]
+    }
+  })
+  main = await drawTabsFromMain(store)
+  expect(store.getState().unifiedTabsByWorktree[WT]).toMatchObject([
+    { id: 'chat', entityId: 'session' }
+  ])
+  expect(store.getState().tabsByWorktree[WT]).toMatchObject([{ id: 'dock' }])
+  for (const ownerId of ['session', 'chat']) {
+    const reopened = await store.getState().createChatDockTerminal(WT, ownerId)
+    expect(reopened?.id).toBe('dock')
+  }
+  await main.settle()
+  expect(store.getState().tabsByWorktree[WT]?.map((tab) => tab.id)).toEqual(['dock'])
+})
+
 it('keeps a chat shell on the same pane in main and the window, outside the tab bar', async () => {
   await localWorkspaceWithTabs(['chat'])
-  const dock = store.getState().createChatDockTerminal(WT, 'chat')
+  const dock = await store.getState().createChatDockTerminal(WT, 'chat')
+  expect.assert(dock)
   const root = store.getState().terminalLayoutsByTabId[dock.id]!.root
   await main!.settle()
 

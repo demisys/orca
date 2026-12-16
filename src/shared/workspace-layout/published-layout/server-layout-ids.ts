@@ -1,5 +1,6 @@
 // Shared server <-> desktop layout ID translation used by both desktop main (ownership reads) and renderer frames.
 
+import { findChatDockOwnerTab } from '../chat-dock-terminal'
 import type { LayoutEditorView } from '../editor-tabs/layout-editor-view'
 import { toRuntimeExecutionHostId, type ExecutionHostId } from '../../execution-host/execution-host'
 import { toRemoteRuntimePtyId } from '../../remote-runtime/remote-runtime-pty-id'
@@ -289,10 +290,8 @@ export function serverLayoutForDesktop(
     const entityId = terminalEntityByTabId.get(id)
     return entityId === undefined ? id : toWebTerminalSurfaceTabId(entityId)
   }
-  // A chat dock can name either the tab or its terminal entity; groups only name tabs.
-  const terminalEntityIds = new Set(terminalEntityByTabId.values())
-  const dockOwnerId = (id: string) =>
-    terminalEntityIds.has(id) ? toWebTerminalSurfaceTabId(id) : tabId(id)
+  // Saved docks may name the entity; desktops address the owning tab.
+  const dockOwnerId = (id: string) => tabId(findChatDockOwnerTab(known.tabs, id)?.id ?? id)
   const resolveEditorEntityId = createDesktopEditorEntityIdResolver(known, environmentId)
   return {
     ...known,

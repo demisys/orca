@@ -10,6 +10,7 @@ import {
 import { assertProjectedSessionTabVisible } from './session-tab-browser-placement-projection'
 import { assertAgentSessionTabDestructiveMutationSupported } from './session-tab-agent-status-projection'
 import { projectSessionTabsForClient } from './session-tabs-inventory'
+import { findAddressedSessionTab } from '../../../session-tabs/layout/addressed-session-tab'
 import { resolveSessionTabTarget } from './session-tab-target'
 import { callerTabPerson } from '../../../../bots/team-share/teammate-rules'
 
@@ -25,6 +26,24 @@ export const SESSION_TAB_CLOSE_METHODS = [
       })
       if (context.clientKind) {
         const raw = await tabTarget.list()
+        // Docks have no session row. A row filtered out of this client's view never qualifies.
+        if (
+          context.clientKind === 'runtime' &&
+          context.pairedDeviceId &&
+          context.callerScope?.kind !== 'bot-share' &&
+          !tabTarget.watched &&
+          params.reason !== undefined &&
+          params.terminal === undefined &&
+          !findAddressedSessionTab(raw.tabs, params.tabId)
+        ) {
+          const closed = await context.runtime.closeChatDockTerminalInMainLayout(
+            raw.worktree,
+            params.tabId
+          )
+          if (closed) {
+            return closed
+          }
+        }
         const visible = projectSessionTabsForClient(
           raw,
           context.clientKind,

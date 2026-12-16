@@ -1,7 +1,20 @@
-// In main-owned layouts, phone row closes use main's pane/tab close with or without a window.
+// Session closes on main-owned layouts work with or without a window.
 import { OrcaRuntimeWithRefuseUnattributedMobileSessionTabClose } from './refuse-unattributed-mobile-session-tab-close'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { RuntimeSessionTabCloseReason } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  LayoutApplyReply,
+  LayoutStoppedPty
+} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import type {
+  RuntimeLayoutApplyRun,
+  WindowLayoutCommand
+} from '../../terminal/layout/runtime-layout-apply'
+import {
+  committedMobileSessionTabClose,
+  type MobileSessionTabCloseOutcome
+} from './mobile-session-tab-close-outcome'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import {
   closeInMainLayout,
@@ -12,10 +25,68 @@ import { retireHeadlessMobileSessionEditorTab } from '../../session-tabs/restora
 import { retireTerminalSurfacesFromSnapshot } from '../../terminal/surface/mobile-session-terminal-retirement'
 
 export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRuntimeWithRefuseUnattributedMobileSessionTabClose {
-  protected abstract stopExplicitlyClosedTabPtys(
+  abstract applyLayoutCommand(
+    command: WindowLayoutCommand,
+    run?: RuntimeLayoutApplyRun
+  ): Promise<LayoutApplyReply>
+
+  protected abstract prepareMainLayoutStop(
+    worktreeId: string,
     ptyIds: readonly string[],
     addressedPtyId: string
-  ): Promise<ExplicitCloseStop>
+  ): () => Promise<ExplicitCloseStop>
+
+  async closeChatDockTerminalInMainLayout(
+    worktreeId: string,
+    tabId: string
+  ): Promise<MobileSessionTabCloseOutcome | null> {
+    const tab = startedMainTerminalSurfaces(this)?.ownedTabOf(worktreeId, tabId)
+    // Its chat may already be gone. Only the dock's own id, never a pane alias, can retire it.
+    if (tab?.kind !== 'terminal' || tab.id !== tabId || !tab.terminal.chatDock) {
+      return null
+    }
+    const { ownerTabId } = tab.terminal.chatDock
+    const targets: LayoutStoppedPty[] = []
+    const reply = await this.applyLayoutCommand(
+      {
+        type: 'closeTabs',
+        workspace: worktreeId,
+        tabIds: [tabId],
+        refusePinned: true,
+        recordClose: 'cleanup'
+      },
+      {
+        admit: (partitions = []) =>
+          partitions.length > 0 &&
+          partitions.every((session) => {
+            const current = session.tabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)
+            if (current?.chatDock?.ownerTabId !== ownerTabId) {
+              return false
+            }
+            const relay = session.remoteSessionIdsByTabId?.[tabId]
+            if (relay && parseAppSshPtyId(relay)) {
+              targets.push({ ptyId: relay, worktreeId })
+            }
+            return true
+          }),
+        // A start can bind after the request but before this write reaches the layout queue.
+        onEffects: ({ stoppedPtys }) => {
+          targets.push(...(stoppedPtys ?? []))
+        }
+      }
+    )
+    if (!reply.ok) {
+      throw new Error(reply.code)
+    }
+    if (reply.result.refused?.some((entry) => entry.code === 'tab_pinned')) {
+      throw new Error('terminal_tab_pinned')
+    }
+    if (!reply.result.closed?.includes(tabId)) {
+      return null
+    }
+    await this.stopRetiredChatDockPtys(targets)
+    return committedMobileSessionTabClose(this.clientSessionTabSelections, worktreeId, [tabId])
+  }
 
   /** Close parent::leaf as a pane or parent as a tab; null falls back for workspaces/rows main does not own. */
   protected async closeMobileRowInMainLayout(
@@ -34,9 +105,9 @@ export abstract class OrcaRuntimeWithCloseMobileRowInMainLayout extends OrcaRunt
     }
     const close = await closeInMainLayout(
       {
-        panesOfTab: (id) => surfaces.panesOfTab(id),
+        surfaces,
         applyLayoutCommand: (command) => this.applyLayoutCommand(command),
-        stop: (ptyIds, addressed) => this.stopExplicitlyClosedTabPtys(ptyIds, addressed),
+        prepareStop: (...args) => this.prepareMainLayoutStop(...args),
         remoteSessionIdOf: (id) =>
           this.getWorkspaceSessionForWorktree(worktreeId)?.remoteSessionIdsByTabId?.[id]
       },

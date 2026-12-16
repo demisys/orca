@@ -111,7 +111,8 @@ export function runtimeStatusEntry(
   capable: boolean,
   disconnected = false,
   reopensHeldPanes = false,
-  remoteClient = capable
+  remoteClient = capable,
+  extraCapabilities: readonly string[] = []
 ): RuntimeEnvironmentStatus {
   const status: RuntimeStatus = {
     runtimeId,
@@ -125,7 +126,8 @@ export function runtimeStatusEntry(
           capabilities: [
             LAYOUT_INTENTS_RUNTIME_CAPABILITY,
             ...(reopensHeldPanes ? [LAYOUT_REOPEN_HELD_PANES_CAPABILITY] : []),
-            ...(remoteClient ? [LAYOUT_REMOTE_CLIENT_CAPABILITY] : [])
+            ...(remoteClient ? [LAYOUT_REMOTE_CLIENT_CAPABILITY] : []),
+            ...extraCapabilities
           ]
         }
       : {})
@@ -264,6 +266,7 @@ export type Server = {
   reopensHeldPanes?: boolean
   /** Serves `layout.remoteClient.v1` (desktop-main fanout, frame terminalHandles, viewId). */
   remoteClient?: boolean
+  extraCapabilities?: readonly string[]
 }
 
 export const CAPABLE: Server = { environmentId: ENV, runtimeId: 'runtime-1', capable: true }
@@ -293,7 +296,8 @@ export function createServerHarness(mocks: { owners: Map<string, string> }) {
               server.capable,
               server.disconnected,
               server.reopensHeldPanes,
-              server.remoteClient
+              server.remoteClient,
+              server.extraCapabilities
             )
           ])
         )

@@ -327,7 +327,8 @@ class OrcaRuntimeService extends OrcaRuntimeWithWindowOwnership {
             : [this.tryGetWorkspaceSessionHostIdForWorktree(worktreeId) ?? []].flat(),
         command,
         (move) => rekeyMovedPaneOwners(this, move),
-        { ...this.layoutCommandRun(command), ...run }
+        { ...this.layoutCommandRun(command), ...run },
+        (ptys) => this.stopRetiredChatDockPtys(ptys)
       )
     // Order sleep/wake after previously accepted hook statuses.
     return this.answerLayoutWrite(

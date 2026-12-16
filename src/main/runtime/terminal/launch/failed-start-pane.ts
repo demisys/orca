@@ -213,7 +213,8 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
     this: OrcaRuntimeService,
     worktreeId: string,
     pane: { tabId: string; leafId: string },
-    opts: WindowTabCreateOptions & WindowTabStartInputs
+    opts: WindowTabCreateOptions & WindowTabStartInputs,
+    windowKey?: string
   ): Promise<RuntimeTerminalCreate> {
     if (!mainOwnsTabLayout(this.getWorkspaceSessionHostIdsForTab(worktreeId, pane.tabId))) {
       return Promise.reject(new Error('host_not_owned'))
@@ -251,7 +252,11 @@ export abstract class OrcaRuntimeWithFailedStartPanes extends OrcaRuntimeWithCre
         { worktreeId, ...pane },
         async () => {
           await writeWindowTab(
-            (command) => this.applyLayoutCommand(command),
+            // Docks have no group of their own; resolve their chat in the calling window's share.
+            (command) =>
+              command.creation?.chatDock
+                ? this.splitWorkspaces.applyClient(command, windowKey, undefined)
+                : this.applyLayoutCommand(command),
             { worktreeId, ...pane },
             tabCreate
           )

@@ -29,7 +29,10 @@ import {
   createChatTabLayoutQueue,
   type QueuedChatTabChange
 } from './agent-session-tab-layout-queue'
-import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type {
+  LayoutApplyReply,
+  LayoutStoppedPty
+} from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { SavedPartitionCacheOwner } from '../../terminal/surface/saved-partition-layout-cache'
 
 /** Skip opening saved tabs for unregistered repos or deleted folders that store-load purges, avoiding a purge/resurrect loop on every launch. */
@@ -163,6 +166,7 @@ export async function applyQueuedChatTabBatch(
   changes: readonly QueuedChatTabChange[],
   host: {
     store: Pick<RuntimeStore, 'applyChatTabBatch'> | null
+    stopRetiredChatDockPtys: (targets: readonly LayoutStoppedPty[]) => Promise<void>
     hostIdsForTab: (worktreeId: string, tabId: string) => WorkspaceSessionPartitionId[]
     tryHostIdForWorktree: (worktreeId: string) => WorkspaceSessionPartitionId | null
     ownerPlacementVisibilityFor?: (
@@ -180,6 +184,9 @@ export async function applyQueuedChatTabBatch(
   const batches = buildPartitionChatTabBatches(changes, host)
   if (batches.length > 0) {
     const outcome = await host.answerLayoutWrite(() => applyBatch.call(host.store, batches))
+    if (outcome.retiredDockPtys) {
+      await host.stopRetiredChatDockPtys(outcome.retiredDockPtys)
+    }
     outcome.refused.forEach((r) => console.warn(`[agent-session-tabs] ${r.type} refused:`, r.code))
   }
   return true
@@ -214,6 +221,7 @@ export function applyWindowlessChatTabEntries(
 
 /** Build the runtime's serialized chat-tab layout queue with batched partition commits. */
 export function createRuntimeChatTabLayoutQueue(host: {
+  stopRetiredChatDockPtys: (targets: readonly LayoutStoppedPty[]) => Promise<void>
   store: () => (Pick<RuntimeStore, 'applyChatTabBatch'> & SavedPartitionCacheOwner) | null
   sessionOf: (worktreeId: string) => WorkspaceSessionState | null
   hostIdOf: (worktreeId: string) => WorkspaceSessionPartitionId
@@ -238,6 +246,7 @@ export function createRuntimeChatTabLayoutQueue(host: {
     applyBatch: (changes) =>
       applyQueuedChatTabBatch(changes, {
         store: host.store(),
+        stopRetiredChatDockPtys: host.stopRetiredChatDockPtys,
         hostIdsForTab: host.hostIdsForTab,
         tryHostIdForWorktree: host.tryHostIdForWorktree,
         ownerPlacementVisibilityFor: host.ownerPlacementVisibilityFor,

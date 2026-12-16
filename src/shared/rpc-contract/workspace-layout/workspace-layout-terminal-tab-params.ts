@@ -50,6 +50,16 @@ export const CreateTerminalTabCommand = lazyZodSchema(() =>
   })
 )
 
+// Older servers must reject the entire command, not strip chatDock and open a regular tab.
+export const CreateChatDockTerminalCommand = lazyZodSchema(() =>
+  CreateTerminalTabCommand.pick({ workspace: true, tabId: true, leafId: true })
+    .extend({
+      type: z.literal('createChatDockTerminal'),
+      creation: TerminalCreation.required({ chatDock: true })
+    })
+    .transform((command) => ({ ...command, type: 'createTerminalTab' as const }))
+)
+
 /** Apply ordered defaults under window-proposed IDs only before the workspace is marked; reject collisions. */
 export const ApplyDefaultTabsCommand = lazyZodSchema(() =>
   z.object({

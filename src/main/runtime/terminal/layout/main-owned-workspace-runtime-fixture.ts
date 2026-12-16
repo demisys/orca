@@ -82,6 +82,8 @@ export async function setupMainOwnedWorkspace(
   const store = withDurableRuntimeStore(
     withRuntimePaneAdmission({
       getRepos: () => [REPO],
+      getWorktreeMeta: () => undefined,
+      getAllWorktreeMeta: () => ({}),
       getRepo: (id: string) => (id === REPO.id ? REPO : undefined),
       getWorkspaceSession: () => current,
       getWorkspaceSessionHostIds: () => ['local'],
@@ -97,7 +99,13 @@ export async function setupMainOwnedWorkspace(
         run: LayoutCommandRunOptions = {}
       ) =>
         store
-          .runDurableMutation(() => {
+          .runDurableMutation<ReturnType<typeof applyCommandToSession>>(() => {
+            if (run.admit && !run.admit([current])) {
+              return {
+                value: { value: { ok: false, code: 'tab_not_found' }, session: null },
+                persist: false
+              }
+            }
             const live = { ...run.live, visibility: run.visibility }
             const change = applyCommandToSession(
               resolveHostId(hostIds[0]),
@@ -180,7 +188,7 @@ export async function setupMainOwnedWorkspace(
         ...current,
         terminalLayoutsByTabId: {
           ...current.terminalLayoutsByTabId,
-          [tabId]: { ...layout, ptyIdsByLeafId: { [leafId]: ptyId } }
+          [tabId]: { ...layout, ptyIdsByLeafId: { ...layout.ptyIdsByLeafId, [leafId]: ptyId } }
         }
       })
     }

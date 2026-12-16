@@ -1,4 +1,4 @@
-// Translates the 9 layout.remoteClient.v1 commands from desktop IDs to paired-server IDs.
+// Translates layout.remoteClient.v1 commands from desktop IDs to paired-server IDs.
 
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { getWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
@@ -34,6 +34,7 @@ export const SERVER_REMOTE_CLIENT_LAYOUT_COMMANDS = [
   'setBrowserTabProfile',
   'startPane',
   'restartPane',
+  'createTerminalTab',
   'sleep',
   'wake'
 ] as const satisfies readonly WindowLayoutCommand['type'][]
@@ -175,6 +176,17 @@ export function translateRemoteClientLayoutCommand(
 ): WindowLayoutCommand | null {
   if (command.type === 'replaceTabContent' || command.type === 'setBrowserTabProfile') {
     return command
+  }
+  if (command.type === 'createTerminalTab') {
+    // Ordinary remote terminals still use terminal.create; only a dock must exist before it mounts.
+    const dock = command.creation?.chatDock
+    if (!dock || !route.supportsChatDockTerminals) {
+      return null
+    }
+    const ownerTabId = route.serverTabId(dock.ownerTabId)
+    return ownerTabId
+      ? { ...command, creation: { ...command.creation, chatDock: { ownerTabId } } }
+      : null
   }
   if (command.type === 'renamePane') {
     const tabId = route.serverTabId(command.tabId)

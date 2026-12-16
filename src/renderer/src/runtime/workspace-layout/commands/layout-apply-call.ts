@@ -5,6 +5,7 @@ import {
   layoutFramePositionKey
 } from '@/runtime/workspace-layout/frames/layout-frame-position'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { LAYOUT_CHAT_DOCK_TERMINAL_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
 import type { LayoutApplyReply } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from './layout-apply-send'
 
@@ -18,11 +19,38 @@ export function callLayoutApply(
   call?: () => Promise<LayoutApplyReply>,
   positionKey?: string
 ): void {
+  const remoteDock =
+    target.kind === 'environment' &&
+    command.type === 'createTerminalTab' &&
+    !!command.creation?.chatDock
+  const params = {
+    command: {
+      ...command,
+      workspace: worktreeId,
+      ...(remoteDock ? { type: 'createChatDockTerminal' } : {})
+    }
+  }
   void (
     call?.() ??
-    callRuntimeRpc<LayoutApplyReply>(target, 'layout.apply', {
-      command: { ...command, workspace: worktreeId }
-    })
+    callRuntimeRpc<LayoutApplyReply>(
+      target,
+      'layout.apply',
+      params,
+      remoteDock
+        ? {
+            // Pin every send, including a relay retry, to the runtime proving support.
+            paramsForStatus: (status) => {
+              if (
+                !status?.runtimeId ||
+                !status.capabilities?.includes(LAYOUT_CHAT_DOCK_TERMINAL_CAPABILITY)
+              ) {
+                throw new Error('Server does not support chat-docked terminals')
+              }
+              return params
+            }
+          }
+        : undefined
+    )
   )
     .then(
       (reply) => {

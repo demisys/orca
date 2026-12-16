@@ -49,8 +49,6 @@ export const TERMINAL_LIFECYCLE_METHODS = [
       const { runtime, pairedDeviceId, clientId, clientKind } = context
       // Paired viewers create in the background; only caller-local session-tab navigation may select it, never the host renderer.
       const pairedViewer = clientKind !== undefined
-      const focus = pairedViewer ? false : params.focus === true
-      const activate = pairedViewer ? false : params.activate === true
       const presentation =
         pairedViewer && params.presentation === 'focused' ? 'background' : params.presentation
       // The window's own new tab, which main starts; refused as a pane-named split is.
@@ -83,7 +81,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
             ...(params.trustWorktreeId ? { trustWorktreeId: params.trustWorktreeId } : {}),
             ...windowTabStartOptions(params),
             terminalImageViewerSupported: terminalImageViewerSupported(context)
-          }
+          },
+          context.windowKey
         )
         // One call writes the tab and starts it: its refusal or failed start answers with a frame.
         return windowTabCreateReply(started)
@@ -124,8 +123,8 @@ export const TERMINAL_LIFECYCLE_METHODS = [
               : {}),
             // As terminal rename: the name is stored trimmed, a blank one means the automatic title.
             title: params.title?.trim() || undefined,
-            focus,
-            activate,
+            focus: !pairedViewer && params.focus === true,
+            activate: !pairedViewer && params.activate === true,
             presentation,
             tabId: params.tabId,
             leafId: params.leafId,

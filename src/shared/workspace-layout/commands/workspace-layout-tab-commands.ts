@@ -1,8 +1,8 @@
-import { filterRecord, omitStoredFields, withoutKey } from '../persistence/stored-record-fields'
+import { findChatDockOwnerTab, isChatDockOwner } from '../chat-dock-terminal'
+import { omitStoredFields } from '../persistence/stored-record-fields'
 import { canReplacePreviewContentType, partitionPinnedTabOrder } from '../tab-groups/tab-order'
 import { getNextTerminalOrdinal } from '../terminal-topology/terminal-tab-ordinal'
 import { layoutContainsLeafId } from '../terminal-topology/terminal-pane-tree'
-import { keptAfterEditorClose } from '../editor-tabs/workspace-layout-editor-tab-file'
 import {
   applied,
   boundPtyIds,
@@ -10,7 +10,6 @@ import {
   workspaceOrEmpty,
   findTab,
   findTerminal,
-  leafIdsOf,
   placeNewTab,
   refuse,
   updateTab,
@@ -25,7 +24,6 @@ import type {
 } from '../workspace-layout-command-types'
 import {
   paneKeyOf,
-  type LayoutClosedTab,
   type LayoutContentTab,
   type LayoutTab,
   type LayoutTerminalTab,
@@ -34,9 +32,27 @@ import {
 } from '../workspace-layout-model'
 import { admitsInitialSurface } from './workspace-layout-initial-surface'
 import { adoptedLeaf, appliedHeldAdoption } from './workspace-layout-terminal-adoption'
-import { removeTabFromWorkspace, withWorkspace } from './workspace-layout-removal'
+import { closeTab, recordClosedTerminalTabs, withWorkspace } from './workspace-layout-removal'
 
 type RefusedClose = NonNullable<LayoutCommandResult['refused']>[number]
+
+function canOwnChatDock(tab: LayoutTab): boolean {
+  return tab.kind === 'terminal'
+    ? !tab.terminal.chatDock
+    : tab.kind === 'agent-session' || tab.kind === 'room'
+}
+
+function chatDocksOf(workspace: WorkspaceLayout, owner: LayoutTab): LayoutTerminalTab[] {
+  if (!canOwnChatDock(owner)) {
+    return []
+  }
+  return workspace.tabs.filter(
+    (tab): tab is LayoutTerminalTab =>
+      tab.kind === 'terminal' &&
+      !!tab.terminal.chatDock &&
+      isChatDockOwner(owner, tab.terminal.chatDock.ownerTabId)
+  )
+}
 
 export function createTerminalTab(
   model: WorkspaceLayoutModel,
@@ -54,6 +70,21 @@ export function createTerminalTab(
     return held
   }
   const workspace = workspaceOrEmpty(model, command.workspace)
+  const creation = { ...command.creation }
+  if (creation.chatDock) {
+    // Resolve in the write queue: another desktop may already have opened the dock or closed its owner.
+    const owner = findChatDockOwnerTab(workspace.tabs, creation.chatDock.ownerTabId)
+    if (!owner || !canOwnChatDock(owner) || context.visibility?.tab(owner) === false) {
+      return refuse('tab_not_found')
+    }
+    const existing = chatDocksOf(workspace, owner)[0]
+    if (existing) {
+      return applied(model, { tabId: existing.id })
+    }
+    if (owner.kind !== 'terminal') {
+      creation.chatDock = { ownerTabId: owner.id }
+    }
+  }
   const terminals = workspace.tabs.flatMap((tab) => (tab.kind === 'terminal' ? [tab] : []))
   const ordinal = getNextTerminalOrdinal(
     terminals.map((tab) => ({ defaultTitle: tab.terminal.defaultTitle, title: '' }))
@@ -69,7 +100,7 @@ export function createTerminalTab(
     ...(command.quickCommandLabel ? { quickCommandLabel: command.quickCommandLabel } : {}),
     ...(command.viewMode ? { viewMode: command.viewMode } : {}),
     kind: 'terminal',
-    terminal: { defaultTitle: `Terminal ${ordinal}`, ...command.creation },
+    terminal: { defaultTitle: `Terminal ${ordinal}`, ...creation },
     panes: { root: { type: 'leaf', leafId } }
   }
   const placed = placeNewTab(workspace, command.workspace, tab, command, context)
@@ -87,41 +118,6 @@ export function createTerminalTab(
   )
 }
 
-/** Removes a tab and its content record; a terminal tab's pane data goes with it. */
-export function closeTab(
-  model: WorkspaceLayoutModel,
-  key: string,
-  tabId: string
-): WorkspaceLayoutModel {
-  const workspace = model.workspaces[key]!
-  const tab = findTab(workspace, tabId)!
-  let next: WorkspaceLayout = removeTabFromWorkspace(workspace, tabId)
-  if (tab.kind === 'terminal' && next.leaves) {
-    const leafIds = leafIdsOf(tab)
-    next = { ...next, leaves: filterRecord(next.leaves, (leafId) => !leafIds.includes(leafId)) }
-  }
-  if (
-    tab.kind === 'editor' &&
-    next.editorFiles &&
-    !next.tabs.some((entry) => entry.entityId === tab.entityId)
-  ) {
-    next = {
-      ...next,
-      editorFiles: next.editorFiles.filter(
-        // Keep dropped tabs in the closed-tab list.
-        keptAfterEditorClose(workspace, next, tab.entityId)
-      )
-    }
-  }
-  if (next.editorViews) {
-    next = { ...next, editorViews: withoutKey(next.editorViews, tabId) }
-  }
-  if (tab.kind === 'browser' && next.browserTabs) {
-    next = { ...next, browserTabs: next.browserTabs.filter((entry) => entry.id !== tab.entityId) }
-  }
-  return withWorkspace(model, key, next)
-}
-
 export function closeTabs(
   model: WorkspaceLayoutModel,
   command: CommandOf<'closeTabs'>,
@@ -133,14 +129,22 @@ export function closeTabs(
   const refused: RefusedClose[] = []
   const stopPtyIds: string[] = []
   const stoppedPtys: LayoutStoppedPty[] = []
+  const retiredDockIds: string[] = []
+  const retiredDockPtys: LayoutStoppedPty[] = []
   for (const tabId of command.tabIds) {
-    const tab = findTab(next.workspaces[command.workspace]!, tabId)
+    const workspace = next.workspaces[command.workspace]!
+    const tab = findTab(workspace, tabId)
     if (!tab) {
       closed.push(tabId)
       recorded.push(tabId)
       continue
     }
-    if (!command.force && command.refusePinned && tab.isPinned) {
+    const docks = chatDocksOf(workspace, tab)
+    if (
+      !command.force &&
+      command.refusePinned &&
+      (tab.isPinned || docks.some((dock) => dock.isPinned))
+    ) {
       refused.push({ tabId, code: 'tab_pinned' })
       continue
     }
@@ -148,14 +152,29 @@ export function closeTabs(
       refused.push({ tabId, code: 'editor_tab_has_unsaved_draft' })
       continue
     }
-    const workspace = next.workspaces[command.workspace]!
+    // A dock has no session row to replay a lost close against.
+    for (const dock of docks) {
+      retiredDockIds.push(dock.entityId)
+      const relay = context?.relayPtyIdOf?.(dock.entityId)
+      if (relay) {
+        retiredDockPtys.push({ ptyId: relay, worktreeId: workspace.worktreeId })
+      }
+      retiredDockPtys.push(...boundStoppedPtys(workspace, dock))
+      next = closeTab(next, command.workspace, dock)
+    }
     stopPtyIds.push(...boundPtyIds(workspace, tab))
     stoppedPtys.push(...boundStoppedPtys(workspace, tab))
-    next = closeTab(next, command.workspace, tabId)
+    next = closeTab(next, command.workspace, tab)
     closed.push(tabId)
     if (tab.kind === 'terminal') {
       recorded.push(tab.entityId)
     }
+  }
+  if (context && retiredDockIds.length > 0) {
+    next = recordClosedTerminalTabs(next, command.workspace, retiredDockIds, {
+      reason: 'cleanup',
+      closedAt: context.now()
+    })
   }
   if (command.recordClose && context && recorded.length > 0) {
     next = recordClosedTerminalTabs(next, command.workspace, recorded, {
@@ -163,25 +182,7 @@ export function closeTabs(
       closedAt: context.now()
     })
   }
-  return applied(
-    next,
-    { closed, refused },
-    { stopPtyIds, ...(stoppedPtys.length ? { stoppedPtys } : {}) }
-  )
-}
-
-function recordClosedTerminalTabs(
-  model: WorkspaceLayoutModel,
-  key: string,
-  tabIds: readonly string[],
-  record: LayoutClosedTab
-): WorkspaceLayoutModel {
-  const workspace = model.workspaces[key]!
-  const closedTerminalTabs = { ...workspace.closedTerminalTabs }
-  for (const tabId of tabIds) {
-    closedTerminalTabs[tabId] = record
-  }
-  return withWorkspace(model, key, { ...workspace, closedTerminalTabs })
+  return applied(next, { closed, refused }, { stopPtyIds, stoppedPtys, retiredDockPtys })
 }
 
 export function setTabProps(

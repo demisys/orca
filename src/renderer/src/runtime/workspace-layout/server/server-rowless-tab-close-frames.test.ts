@@ -1,12 +1,11 @@
-// #68892 through the real server frame sync: a server's tab session.tabs lists no row for closes on
-// its layout, and a row tab closed beside it still reaches session.tabs.close.
+// Tabs outside session.tabs or the tab bar, through the real server frame sync.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   PublishedTab,
   PublishedWorkspaceLayout
 } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { EditorTabView } from '../../../../../shared/editor/views/editor-tab-view-types'
-import type { LayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+import { LayoutApplyParams } from '../../../../../shared/rpc-contract/workspace-layout/workspace-layout-params'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { resetMirroredTerminalHandlesForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
 import {
@@ -21,6 +20,7 @@ import {
   WT
 } from './testing/server-layout-frames.test-fixture'
 import { createFakeServerMain } from './testing/server-layout-editor-handover.test-fixture'
+import { toHostSessionTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import type { AppState } from '@/store/types'
@@ -61,30 +61,34 @@ vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (
     target: { kind: string },
     method: string,
-    params: { command: LayoutCommand }
+    params: { command: unknown }
   ) => {
     if (method !== 'layout.apply') {
       return { ok: true }
     }
     if (target.kind === 'environment') {
-      return mocks.server!.reply(params.command)
+      const { command } = LayoutApplyParams.parse(params)
+      if (command.type === 'renameTabs') {
+        throw new Error('Unexpected batched rename')
+      }
+      return mocks.server!.reply(command)
     }
     mocks.localApplies.push(params.command)
     return { ok: false, code: 'workspace_not_found' }
   }
 }))
 
-// session.tabs.close as the server's main answers it: a row tab closes on its layout; a tab with
-// no row is tab_not_found.
+// A session row or an exact chat dock closes on the host. Unlisted diffs need a layout close.
 vi.mock('@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle', () => ({
   closeWebRuntimeSessionTab: async (args: { worktreeId: string; tabId: string }) => {
     mocks.sessionCloses.push(args.tabId)
-    const tab = mocks.server!.layout(args.worktreeId)?.tabs.find((t) => t.id === args.tabId)
+    const hostTabId = toHostSessionTabId(args.tabId)
+    const tab = mocks.server!.layout(args.worktreeId)?.tabs.find((t) => t.id === hostTabId)
     const view = tab?.editorView?.view
     if (!tab || (view?.mode === 'diff' && view.diffSource?.startsWith('combined-'))) {
       return 'unknown-tab'
     }
-    return mocks.server!.closeTab(args.worktreeId, args.tabId)
+    return mocks.server!.closeTab(args.worktreeId, hostTabId)
   }
 }))
 
@@ -141,14 +145,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function drawn() {
+async function drawn(server = CAPABLE) {
   const store = harness.mirroredStore()
-  harness.setServers(store, [CAPABLE])
+  harness.setServers(store, [server])
   const executionHostId = toRuntimeExecutionHostId(ENV)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: catalog rows trimmed to the fields the owner resolution reads.
   store.setState({
-    repos: [{ id: 'repo', executionHostId }],
-    worktreesByRepo: { repo: [{ id: WT, repoId: 'repo', executionHostId }] }
+    repos: [{ id: 'repo', path: '/worktree', executionHostId }],
+    worktreesByRepo: { repo: [{ id: WT, repoId: 'repo', path: '/worktree', executionHostId }] }
   } as unknown as Partial<AppState>)
   expect(runtimeEnvironmentIdUnlessTwin(store.getState(), WT)).toBe(ENV)
   harness.install(store)
@@ -161,7 +165,7 @@ async function drawn() {
 
 const serverIds = () => mocks.server!.layout(WT)!.tabs.map((tab) => tab.id)
 
-describe('closing a rowless tab on a frame-drawn server workspace', () => {
+describe('closing a rowless tab on a frame-drawn server workspace (#68892)', () => {
   it('closes a whole-commit diff with x on the server layout, without session.tabs.close', async () => {
     const { store, ids } = await drawn()
     store.getState().closeUnifiedTab(COMMIT)
@@ -222,4 +226,82 @@ describe('closing a rowless tab on a frame-drawn server workspace', () => {
       expect(reopenIds()).toContain(UNSTAGED)
     }
   )
+})
+
+const DOCK_SERVER = { ...CAPABLE, extraCapabilities: ['layout.chatDockTerminal.v1'] }
+
+it('leaves no terminal on a layout server that would strip chatDock', async () => {
+  const { store } = await drawn()
+  const before = serverIds()
+  const dock = await store.getState().createChatDockTerminal(WT, 'web-terminal-host-tab-1')
+  await settle()
+  expect(serverIds()).toEqual(before)
+  expect(store.getState().tabsByWorktree[WT]?.map((tab) => tab.id)).toEqual([
+    'web-terminal-host-tab-1'
+  ])
+  expect(dock).toBeNull()
+})
+
+it('reopens a restored dock named by session ID from its structured tab', async () => {
+  const { store } = await drawn(DOCK_SERVER)
+  const server = mocks.server!
+  await server.reply({
+    type: 'openAgentSessionTab',
+    workspace: WT,
+    tabId: 'chat',
+    sessionId: 'session',
+    agent: 'claude',
+    groupId: 'host-group-1'
+  })
+  const snapshot = server.layout(WT)!
+  const dock = serverTerminalTab('dock', '22222222-2222-4222-8222-222222222222', 'shell')
+  dock.terminal!.chatDock = { ownerTabId: 'session' }
+  server.change(WT, { ...snapshot, tabs: [...snapshot.tabs, dock] })
+  await settle()
+  const reopened = await store.getState().createChatDockTerminal(WT, 'chat')
+  expect(reopened?.id).toBe('web-terminal-dock')
+  expect(serverIds()).toEqual([...snapshot.tabs.map((tab) => tab.id), 'dock'])
+})
+
+it('keeps a chat shell on one server pane outside the tab bar across a delayed create', async () => {
+  const { store, ids } = await drawn(DOCK_SERVER)
+  const before = ids()
+  const chat = 'web-terminal-host-tab-1'
+  const server = mocks.server!
+  server.answer = 'pending'
+  const first = store.getState().createChatDockTerminal(WT, chat)
+  const second = store.getState().createChatDockTerminal(WT, chat)
+  const pending = store.getState().tabsByWorktree[WT]?.map((tab) => tab.id)
+  server.release()
+  await settle()
+
+  const layout = server.layout(WT)!
+  const docks = layout.tabs.filter((tab) => tab.terminal?.chatDock)
+  expect(docks.map((tab) => tab.terminal?.chatDock)).toEqual([{ ownerTabId: 'host-tab-1' }])
+  expect(pending).toEqual([chat])
+  const dock = docks[0]!
+  const desktopId = `web-terminal-${dock.id}`
+  const state = store.getState()
+  expect(state.tabsByWorktree[WT]?.filter((tab) => tab.chatDock)).toMatchObject([
+    { id: desktopId, chatDock: { ownerTabId: chat } }
+  ])
+  expect(state.terminalLayoutsByTabId[desktopId]?.root).toEqual(dock.terminal!.root)
+  expect((await first)?.id).toBe(desktopId)
+  expect((await second)?.id).toBe(desktopId)
+  expect(ids()).toEqual(before)
+})
+
+it('retires a remote shell even if its owner closes before the create frame arrives', async () => {
+  const { store } = await drawn(DOCK_SERVER)
+  const before = serverIds().filter((id) => id !== 'host-tab-1')
+  const chat = 'web-terminal-host-tab-1'
+  const server = mocks.server!
+  server.answer = 'pending'
+  const creation = store.getState().createChatDockTerminal(WT, chat)
+  store.getState().closeTab(chat, { reason: 'user', remoteCloseOwnedByHost: true })
+  server.closeTab(WT, 'host-tab-1')
+  server.release()
+  await creation
+  await settle()
+  expect(serverIds()).toEqual(before)
 })

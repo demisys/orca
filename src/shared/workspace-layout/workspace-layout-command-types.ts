@@ -32,27 +32,22 @@ export type WindowPaneDetach = {
 }
 
 export type LayoutCommand =
-  | (On & {
-      type: 'createTerminalTab'
-      /** Ids the runtime minted before applying, e.g. a retried create's. */
-      tabId?: string
-      leafId?: string
-      groupId?: string
-      afterTabId?: string
-      index?: number
-      title?: string
-      color?: string
-      viewMode?: 'terminal' | 'chat'
-      /** When the window drew the tab, so a later save of it matches main's copy. */
-      createdAt?: number
-      /** A quick command tab's label, so a later save of it matches main's copy. */
-      quickCommandLabel?: string
-      creation?: Partial<LayoutModel.LayoutTerminalCreation>
-      initial?: InitialSurfaceReason
-      /** A live terminal no pane shows: its pane when main holds one, else this tab, bound to it. */
-      adopt?: LiveTerminalAdoption
-      split?: NewGroupSplit
-    })
+  | (On &
+      DrawnTabPlacement & {
+        type: 'createTerminalTab'
+        /** Ids the runtime minted before applying, e.g. a retried create's. */
+        tabId?: string
+        leafId?: string
+        title?: string
+        color?: string
+        viewMode?: 'terminal' | 'chat'
+        /** A quick command tab's label, so a later save of it matches main's copy. */
+        quickCommandLabel?: string
+        creation?: Partial<LayoutModel.LayoutTerminalCreation>
+        initial?: InitialSurfaceReason
+        /** A live terminal no pane shows: its pane when main holds one, else this tab, bound to it. */
+        adopt?: LiveTerminalAdoption
+      })
   | (On & {
       type: 'splitPane'
       tabId: string
@@ -368,6 +363,8 @@ export type LayoutApplyReply = (
 
 export type LayoutContext = {
   visibility?: LayoutClientVisibility
+  /** An SSH relay can retain a shell after the pane loses its binding. */
+  relayPtyIdOf?: (tabId: string) => string | undefined
   mintId: () => string
   /** Pane ids must be UUIDs (pane keys and PTY env carry them). */
   mintLeafId: () => string

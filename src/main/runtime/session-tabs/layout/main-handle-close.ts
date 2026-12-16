@@ -5,7 +5,7 @@ import type { LayoutApplyReply } from '../../../../shared/workspace-layout/works
 import type { WindowLayoutCommand } from '../../terminal/layout/runtime-layout-apply'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import type { ExplicitCloseStop } from '../terminal-retirement/explicit-terminal-close-pty-stops'
-import { closeInMainLayout } from './main-layout-close-command'
+import { closeInMainLayout, type MainLayoutCloseHost } from './main-layout-close-command'
 
 type HandleTarget = { worktreeId: string; ptyId: string | null; tabId?: string; leafId?: string }
 
@@ -18,7 +18,7 @@ export type MainHandleCloseHost = {
   applyLayoutCommand: (command: WindowLayoutCommand) => Promise<LayoutApplyReply>
   /** The tab's dormant SSH relay session, which a tab close also ends. */
   remoteSessionIdOf: (worktreeId: string, tabId: string) => string | undefined
-  stop: (ptyIds: string[], addressedPtyId: string) => Promise<ExplicitCloseStop>
+  prepareStop: MainLayoutCloseHost['prepareStop']
   describe: (
     handle: string,
     tabId: string,
@@ -52,10 +52,10 @@ export async function closeMainOwnedPaneByHandle(
   const close = pane
     ? await closeInMainLayout(
         {
-          panesOfTab: (tabId) => surfaces.panesOfTab(tabId),
+          surfaces,
           applyLayoutCommand: host.applyLayoutCommand,
           remoteSessionIdOf: (tabId) => host.remoteSessionIdOf(target.worktreeId, tabId),
-          stop: host.stop
+          prepareStop: host.prepareStop
         },
         {
           worktreeId: target.worktreeId,

@@ -20,6 +20,7 @@ import {
   type OwnershipLevels,
   type WorkspaceShare
 } from '../../../shared/window-ownership/window-group-claims'
+import { tabIdForGroupOwnership } from '../../../shared/workspace-layout/chat-dock-terminal'
 import { leafIdsOf } from '../../../shared/workspace-layout/commands/workspace-layout-command-steps'
 import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
 import { groupOfTab } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
@@ -34,7 +35,17 @@ export function ownershipLevelsOf(state: WindowOwnershipState): OwnershipLevels 
   return { workspaces: state.applied, groups: state.appliedGroups }
 }
 
-/** A PTY's tab as the layout binds it now (panes move between tabs), else as it was bound. */
+function chatOfDock(layout: WorkspaceLayout, tabId: string): string | undefined {
+  const dock = layout.tabs.find(
+    (tab) =>
+      tab.kind === 'terminal' &&
+      tab.terminal.chatDock &&
+      (tab.id === tabId || tab.entityId === tabId)
+  )
+  return dock && tabIdForGroupOwnership(layout.tabs, dock)
+}
+
+/** The tab drawing a PTY's current pane (panes move between tabs), else the tab it registered with. */
 export function ptyTabResolver(
   state: WindowOwnershipState,
   layout: WorkspaceLayout | undefined
@@ -45,16 +56,22 @@ export function ptyTabResolver(
       byPty = new Map()
       for (const tab of layout.tabs) {
         if (tab.kind === 'terminal') {
+          const tabId = tabIdForGroupOwnership(layout.tabs, tab)
           for (const leafId of leafIdsOf(tab)) {
             const bound = layout.leaves?.[leafId]?.ptyId
             if (bound) {
-              byPty.set(bound, tab.id)
+              byPty.set(bound, tabId)
             }
           }
         }
       }
     }
-    return byPty?.get(ptyId) ?? state.tabByPty.get(ptyId)
+    const bound = byPty?.get(ptyId)
+    if (bound !== undefined) {
+      return bound
+    }
+    const registered = state.tabByPty.get(ptyId)
+    return layout && registered ? (chatOfDock(layout, registered) ?? registered) : registered
   }
 }
 
@@ -71,6 +88,10 @@ export function ownerOfTab(
   }
   const layout = read(ws)
   let groupId = groupOfTab(layout, tabId)
+  if (groupId === undefined && layout) {
+    const chat = chatOfDock(layout, tabId)
+    groupId = chat ? groupOfTab(layout, chat) : undefined
+  }
   if (groupId === undefined && layout && isStructuredAgentSessionHostTabId(tabId)) {
     const sid = tabId.slice('agent-session:'.length)
     const chat = layout.tabs.find((t) => t.kind === 'agent-session' && t.entityId === sid)

@@ -10,6 +10,7 @@ import {
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-scheduler'
 import { useAppStore } from '@/store/index'
 import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import { findChatDockOwnerTab } from '../../../../shared/workspace-layout/chat-dock-terminal'
 import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
 import {
   abortOwnershipReleaseHold,
@@ -52,10 +53,16 @@ function terminalTabIdsInScope(wsKey: string, scope: ReleaseScope): ReadonlySet<
   }
   const groupIds = new Set(scope.groupIds ?? [])
   const tabIds = new Set(scope.tabIds ?? [])
-  const terminalTabIds = new Set<string>()
-  for (const tab of useAppStore.getState().unifiedTabsByWorktree[wsKey] ?? []) {
-    if (tab.contentType === 'terminal' && (groupIds.has(tab.groupId) || tabIds.has(tab.id))) {
-      terminalTabIds.add(tab.entityId)
+  const state = useAppStore.getState()
+  const moving = (state.unifiedTabsByWorktree[wsKey] ?? []).filter(
+    (tab) => groupIds.has(tab.groupId) || tabIds.has(tab.id)
+  )
+  const terminalTabIds = new Set(
+    moving.filter((tab) => tab.contentType === 'terminal').map((tab) => tab.entityId)
+  )
+  for (const tab of state.tabsByWorktree[wsKey] ?? []) {
+    if (tab.chatDock && findChatDockOwnerTab(moving, tab.chatDock.ownerTabId)) {
+      terminalTabIds.add(tab.id)
     }
   }
   return terminalTabIds

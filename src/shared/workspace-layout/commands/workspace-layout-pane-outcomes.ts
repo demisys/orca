@@ -14,6 +14,8 @@ export type LayoutStoppedPty = { ptyId: string; worktreeId: string; incarnationI
 export type LayoutEffects = {
   stopPtyIds: string[]
   stoppedPtys?: LayoutStoppedPty[]
+  /** Implicitly retired with the owner, even on paths where the caller stops the addressed tab itself. */
+  retiredDockPtys?: LayoutStoppedPty[]
   startPaneKeys: string[]
 }
 

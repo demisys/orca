@@ -7,7 +7,8 @@ import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-s
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type {
   CommandOf,
-  LayoutRefusalCode
+  LayoutRefusalCode,
+  LayoutStoppedPty
 } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
@@ -91,6 +92,7 @@ export function applyChatTabBatchToSession(
   let currentSession = session
   let currentViews = views
   const refused: BatchedChatTabRefusal[] = []
+  const retiredDockPtys: LayoutStoppedPty[] = []
   const writtenWorkspaces = new Set<string>()
   const context = nameBasedLoadContext()
 
@@ -182,6 +184,7 @@ export function applyChatTabBatchToSession(
           })
           break
         }
+        retiredDockPtys.push(...(applied.effects?.retiredDockPtys ?? []))
         if (
           !commitSliceResultToFastBatch(
             fast,
@@ -220,6 +223,7 @@ export function applyChatTabBatchToSession(
           })
           break
         }
+        retiredDockPtys.push(...(applied.effects?.retiredDockPtys ?? []))
         if (applied.views !== undefined) {
           fast.workingViews = { ...applied.views }
           fast.viewsChanged = true
@@ -252,6 +256,7 @@ export function applyChatTabBatchToSession(
           })
           break
         }
+        retiredDockPtys.push(...(applied.effects?.retiredDockPtys ?? []))
         if (applied.session) {
           currentSession = applied.session
           for (const key of applied.workspaces ?? [step.worktreeId]) {
@@ -269,6 +274,9 @@ export function applyChatTabBatchToSession(
     }
   }
 
+  const effects = retiredDockPtys.length
+    ? { retiredDockPtys, stopPtyIds: [], startPaneKeys: [] }
+    : undefined
   if (fast) {
     if (!fast.mutated && !fast.viewsChanged) {
       return { value: refused, session: null, workspaces: new Set() }
@@ -282,6 +290,7 @@ export function applyChatTabBatchToSession(
     return {
       value: refused,
       session: finalSession,
+      effects,
       workspaces: writtenWorkspaces,
       ...(fast.viewsChanged && fast.workingViews ? { views: fast.workingViews } : {})
     }
@@ -293,6 +302,7 @@ export function applyChatTabBatchToSession(
   return {
     value: refused,
     session: currentSession === session ? null : currentSession,
+    effects,
     workspaces: writtenWorkspaces,
     ...(currentViews !== views ? { views: currentViews } : {})
   }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { projectLayoutGroups } from '../client-views/workspace-layout-group-projection'
+import { publishWorkspaceLayout } from '../published-layout/workspace-layout-published'
 import { parseWorkspaceSession } from '../../workspace-session/workspace-session-schema'
 import { loadWorkspaceLayoutWithoutReport } from './workspace-layout-load'
 import { saveWorkspaceLayout } from './workspace-layout-save'
@@ -68,12 +70,11 @@ describe('chat-docked terminal persistence', () => {
       throw new Error(parsed.error)
     }
     let minted = 0
-    const saved = saveWorkspaceLayout(
-      loadWorkspaceLayoutWithoutReport('local', parsed.value, {
-        mintId: (seed) => `minted-${seed}-${minted++}`,
-        mintLeafId: () => `33333333-3333-4333-8333-33333333333${minted++}`
-      })
-    )
+    const loaded = loadWorkspaceLayoutWithoutReport('local', parsed.value, {
+      mintId: (seed) => `minted-${seed}-${minted++}`,
+      mintLeafId: () => `33333333-3333-4333-8333-33333333333${minted++}`
+    })
+    const saved = saveWorkspaceLayout(loaded)
 
     expect(saved.tabsByWorktree[WT]?.find((tab) => tab.id === 'dock')).toMatchObject({
       ptyId: 'dock-pty',
@@ -81,5 +82,12 @@ describe('chat-docked terminal persistence', () => {
     })
     expect(saved.unifiedTabs?.[WT]?.map((tab) => tab.entityId)).toEqual(['chat'])
     expect(saved.tabGroups?.[WT]?.flatMap((group) => group.tabOrder)).toEqual(['chat'])
+
+    const published = publishWorkspaceLayout(loaded.layout.workspaces[WT]!, 'local')
+    expect(projectLayoutGroups(published, new Set(['g1'])).tabs.map((tab) => tab.id)).toEqual([
+      'chat',
+      'dock'
+    ])
+    expect(projectLayoutGroups(published, new Set()).tabs).toEqual([])
   })
 })

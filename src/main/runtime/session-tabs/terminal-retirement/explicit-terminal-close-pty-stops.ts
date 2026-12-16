@@ -7,6 +7,9 @@ import type {
 import { OrcaRuntimeWithFocusTerminal } from '../../terminal/focus/focus-terminal'
 
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
+import type { LayoutStoppedPty } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import { worktreeIdsEqual } from '../../../../shared/worktree/id'
+import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { errorMessage } from '../../../../shared/errors/error-message'
 import type { PtyIncarnationId } from '../../../../shared/terminal/pty/lifecycle/pty-incarnation'
 import type { RuntimeTerminalClose } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -124,10 +127,44 @@ export abstract class OrcaRuntimeWithExplicitCloseTabPtyStops extends OrcaRuntim
     return parentTabIds.length
   }
 
+  private canStopRetiredPty(ptyId: string, worktreeId: string): boolean {
+    const pty = this.ptysById.get(ptyId)
+    // Main binds a pane before its local or SSH terminal registers.
+    return (
+      (!pty || worktreeIdsEqual(pty.worktreeId, worktreeId)) &&
+      !startedMainTerminalSurfaces(this)?.workspacesBinding(ptyId).size
+    )
+  }
+
+  protected prepareMainLayoutStop(
+    worktreeId: string,
+    ptyIds: readonly string[],
+    addressedPtyId: string
+  ): () => Promise<ExplicitCloseStop> {
+    const owed = this.captureOwedPtyStops(ptyIds)
+    return () =>
+      this.stopExplicitlyClosedTabPtys(ptyIds, addressedPtyId, owed, (ptyId) =>
+        this.canStopRetiredPty(ptyId, worktreeId)
+      )
+  }
+
+  protected async stopRetiredChatDockPtys(targets: readonly LayoutStoppedPty[]): Promise<void> {
+    const worktrees = new Map(targets.map(({ ptyId, worktreeId }) => [ptyId, worktreeId]))
+    const unowned = (ptyId: string) => this.canStopRetiredPty(ptyId, worktrees.get(ptyId)!)
+    const owed = new Map<string, PtyIncarnationId | null | undefined>()
+    for (const { ptyId, incarnationId } of targets) {
+      if (unowned(ptyId)) {
+        owed.set(ptyId, incarnationId ?? this.ptysById.get(ptyId)?.incarnationId)
+      }
+    }
+    await this.stopExplicitlyClosedTabPtys([...owed.keys()], '', owed, unowned)
+  }
+
   protected async stopExplicitlyClosedTabPtys(
     ptyIds: readonly string[],
     addressedPtyId: string,
-    owedIncarnations?: OwedPtyIncarnations
+    owedIncarnations?: OwedPtyIncarnations,
+    canStop?: (ptyId: string) => boolean
   ): Promise<ExplicitCloseStop> {
     let addressedPtyStop = NO_STOP
     const deadlineMs = Date.now() + EXPLICIT_TERMINAL_CLOSE_STOP_TIMEOUT_MS
@@ -135,17 +172,22 @@ export abstract class OrcaRuntimeWithExplicitCloseTabPtyStops extends OrcaRuntim
       const expectedIncarnationId = owedIncarnations?.has(ptyId)
         ? owedIncarnations.get(ptyId)
         : this.ptysById.get(ptyId)?.incarnationId
-      // A successor reusing this id is not what the close asked to stop.
-      if (isSuccessor(expectedIncarnationId, this.ptysById.get(ptyId)?.incarnationId)) {
+      // A pane can adopt even the same incarnation during any earlier stop or before a retry.
+      const replaced = () =>
+        isSuccessor(expectedIncarnationId, this.ptysById.get(ptyId)?.incarnationId)
+      if (replaced() || canStop?.(ptyId) === false) {
         continue
       }
+      const alreadyStopping = canStop && this.isPtyStopRequested(ptyId)
       this.markPtyStopRequested(ptyId)
       let stopped = false
       if (this.ptyController?.stopAndWait) {
         try {
           stopped = await this.ptyController.stopAndWait(ptyId, { deadlineMs })
         } catch (error) {
-          this.markPtyLivenessUnverifiable(ptyId, errorMessage(error))
+          if (!replaced() && canStop?.(ptyId) !== false) {
+            this.markPtyLivenessUnverifiable(ptyId, errorMessage(error))
+          }
         }
         // Preserve an observed exit when a broader inventory check could not finish.
         if (
@@ -161,11 +203,16 @@ export abstract class OrcaRuntimeWithExplicitCloseTabPtyStops extends OrcaRuntim
           const providerAlreadyRetiredPty =
             verdict?.status === 'unverifiable' &&
             verdict.reason === SSH_PROVIDER_UNREGISTERED_REASON
-          const replaced = isSuccessor(
-            expectedIncarnationId,
-            this.ptysById.get(ptyId)?.incarnationId
-          )
-          if (!providerAlreadyRetiredPty && !replaced) {
+          if (replaced()) {
+            continue
+          }
+          if (canStop?.(ptyId) === false) {
+            if (!alreadyStopping) {
+              this.clearPtyStopRequest(ptyId)
+            }
+            continue
+          }
+          if (!providerAlreadyRetiredPty) {
             this.ptyController.kill(ptyId)
             if (!verdict || verdict.status === 'live') {
               this.markPtyLivenessUnverifiable(

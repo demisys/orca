@@ -41,6 +41,7 @@ export function applied(
     effects: {
       stopPtyIds: effects.stopPtyIds ?? [],
       ...(effects.stoppedPtys?.length ? { stoppedPtys: effects.stoppedPtys } : {}),
+      ...(effects.retiredDockPtys?.length ? { retiredDockPtys: effects.retiredDockPtys } : {}),
       startPaneKeys: effects.startPaneKeys ?? []
     },
     ...(outcomes ? { outcomes } : {})
