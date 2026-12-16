@@ -285,6 +285,13 @@ export async function acpDispatchPrompt(
       await acpSessionAcceptsImages(session),
       session.spec.dialect.linksFileMentions ? session.cwd : undefined
     )
+    const escape = session.spec.dialect.escapePromptStart
+    if (escape) {
+      const first = blocks.find((block) => block.type === 'text')
+      if (first) {
+        first.text = escape(first.text)
+      }
+    }
     return session.spec.dialect.gluesTextBlocks
       ? separatedTextBlocks(
           blocks,

@@ -5,6 +5,8 @@ import { connectorAskerPrompt } from '../../../shared/connector-asker-prompt'
 import type { ConnectorAsker } from '../../../shared/connectors/connector-cloud-contract'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/antigravity-acp-launch-spec'
 import { dispatchedBody } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-handover-dispatch'
+import { FREEHAND_LAUNCH_SPEC } from '../../freehand/freehand-acp-launch-spec'
+import { acpCompactPrompt } from './acp-compaction-turn'
 import { acpDispatchPrompt } from './acp-prompt-content'
 
 const ZWSP = '\u200b'
@@ -88,4 +90,29 @@ it("sends no quoted spans where the words moved, so they never land on the owner
   const dispatched = dispatchedBody(own, sent)
   expect(dispatched.body.quoted).toBeUndefined()
   expect(await agyText(dispatched.body, dispatched.prependedContext)).toContain('/plan ship it.')
+})
+
+it('keeps literal Freehand messages distinct from admitted compaction commands on the wire', async () => {
+  const session = {
+    spec: FREEHAND_LAUNCH_SPEC,
+    connection: { initialize: async () => ({ protocolVersion: 1, agentCapabilities: {} }) },
+    cwd: '/'
+  }
+  const send = (...words: string[]) =>
+    acpDispatchPrompt(
+      { kind: 'message', role: 'user', blocks: words.map((text) => ({ type: 'text', text })) },
+      session
+    )
+  expect(await send('/compact is what I meant')).toEqual([
+    { type: 'text', text: ' /compact is what I meant' }
+  ])
+  expect(await send('/compact', 'as prose')).toEqual([
+    { type: 'text', text: ' /compact' },
+    { type: 'text', text: 'as prose' }
+  ])
+  expect(await send('/compact')).toEqual([{ type: 'text', text: ' /compact' }])
+  expect(await send('/compactor')).toEqual([{ type: 'text', text: '/compactor' }])
+  expect(acpCompactPrompt('keep decisions')).toEqual([
+    { type: 'text', text: '/compact keep decisions' }
+  ])
 })

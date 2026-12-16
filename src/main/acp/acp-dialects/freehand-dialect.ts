@@ -13,10 +13,15 @@ const compaction = lazyZodSchema(() =>
   z.looseObject({ compaction: z.looseObject({ supported: z.literal(true) }) })
 )
 
+// oxlint-disable-next-line no-control-regex -- Match Python's whitespace, including U+001C through U+001F.
+const compactAtStart = /^\/compact(?=$|[\p{White_Space}\u001c-\u001f])/u
+
 export const FREEHAND_ACP_DIALECT: AcpDialect = {
   sessionSteering: ({ _meta }) => steeringReceipts.safeParse(_meta).success,
   steeringWaitsForDelivery: true,
   sessionCompaction: ({ _meta }) => compaction.safeParse(_meta).success,
+  // Freehand recognizes /compact before stripping leading spaces from ordinary messages.
+  escapePromptStart: (text) => text.replace(compactAtStart, ' /compact'),
   compactionReplyTokens: (reply) => {
     const tokens = /Context compacted: ([\d,]+) \u2192 ~([\d,]+) tokens;/.exec(reply)
     return tokens

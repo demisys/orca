@@ -405,10 +405,7 @@ export type AcpDialect = {
   chatModelSplitsVariant?: true
   /** Resolves a CLI model id or name the chat server does not list to a listed model plus its
    *  effort, thinking and Fast; null if none. */
-  unlistedChatModel?(
-    value: string,
-    listed: readonly { id: string; label: string }[]
-  ): AcpListedChatModel | null
+  unlistedChatModel?(value: string, listed: readonly AcpListedModel[]): AcpListedChatModel | null
   /** CLI efforts some of the chat server's models spell differently, as those models' ids. */
   chatEffortIds?: ReadonlyMap<string, string>
   /** The agent's own model command resolves selections its model option cannot name. */
@@ -418,6 +415,8 @@ export type AcpDialect = {
   /** The agent runs slash commands named mid-prompt; this escapes them in context Orca prepends to
    *  a message or quotes in it (not the person's own words) and in the whole naming turn. */
   escapeContextCommands?(text: string): string
+  /** Ordinary messages must not run commands reserved for a separate command turn. */
+  escapePromptStart?(text: string): string
   /** The agent joins a prompt's text blocks with nothing between them, so Orca ends each one that
    *  another follows with a break. */
   gluesTextBlocks?: true
