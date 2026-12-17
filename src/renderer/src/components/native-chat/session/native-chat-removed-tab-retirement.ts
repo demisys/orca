@@ -39,7 +39,6 @@ export function retireNativeChatTab(
   const showing = [...chatTabsShowingConversation(nextTabsByWorktree, chatPaneKey(tab.entityId))]
   if (showing.length === 0) {
     retireNativeChatSubagentViews(chatPaneAddressTabId(tab.entityId))
-    releaseRecordedStructuredAgentSessionSends(tab.entityId)
   }
   // Host-keyed registrations end once no tab shows the chat on this host, a tab re-stamped to another host included.
   const target = structuredAgentSessionTargetForTab(ownerState, tab)
@@ -51,6 +50,7 @@ export function retireNativeChatTab(
   ) {
     return
   }
+  releaseRecordedStructuredAgentSessionSends({ sessionId: tab.entityId, target })
   // A never-shown chat's owner has no holder to release it; a held one releases itself on unmount.
   releaseUnusedStructuredReadOwner(tab.entityId, target, tab.executionHostId ?? '')
   if (target) {

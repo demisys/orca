@@ -28,7 +28,7 @@ function sendStagedPrompt(
   target: RuntimeClientTarget
 ): Promise<StagedDelivery> {
   prompt.delivery ??= (async () => {
-    noteStructuredAgentSessionFence(prompt.sessionId, receipt.fence)
+    noteStructuredAgentSessionFence({ sessionId: prompt.sessionId, target }, receipt.fence)
     if (prompt.prepare) {
       try {
         const input = await prompt.prepare(prompt.sessionId, target)
@@ -62,9 +62,12 @@ function sendStagedPrompt(
         }
         unstageStructuredLaunchPrompt(prompt)
         const inComposer = handBackStagedLaunchPrompt(prompt)
-        publishStructuredAgentSessionSends(prompt.sessionId, {
-          notice: error instanceof Error ? error.message : String(error)
-        })
+        publishStructuredAgentSessionSends(
+          { sessionId: prompt.sessionId, target },
+          {
+            notice: error instanceof Error ? error.message : String(error)
+          }
+        )
         return { delivered: false, inComposer, failureNotified: true }
       }
     }

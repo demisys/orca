@@ -128,7 +128,7 @@ export async function recoverLegacyStructuredAgentSessionOutbox(args: {
           : agentSessionWriteNotDoneParts('composer-send')
     }
     if (notice && !notice.includes('sendOutcomeLost')) {
-      setStructuredAgentSessionSendNotice(sessionId, agentSessionWriteNoticeText(notice))
+      setStructuredAgentSessionSendNotice(args, agentSessionWriteNoticeText(notice))
     }
     if (durable) {
       localStorage.removeItem(legacyKey(sessionId))

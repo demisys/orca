@@ -25,6 +25,8 @@ export type PeerMailSenderSnapshotOptions = {
   ownInstallationId?: string | null
   /** Verified installation id of the authenticated paired server (overrides wire `hostId`). */
   verifiedHostId?: string | null
+  /** On a direct delivery the authenticated client has a device ID on this host. */
+  pairedDeviceId?: string
   /** True for teammate or shared-host mail: strips bot/host identity and marks `teammate: true`. */
   teammate?: boolean
 }
@@ -54,6 +56,8 @@ export function peerMailSenderSnapshot(
     : (boundedId(options?.verifiedHostId) ?? boundedId(sender.hostId))
   // Fail closed when a peer claims this host's own installationId: drop both botHostId and botId.
   const selfClaimed = Boolean(ownId && resolvedHostId && resolvedHostId === ownId)
+  const verifiedHostId = !teammate && !selfClaimed ? boundedId(options?.verifiedHostId) : undefined
+  const pairedDeviceId = !teammate ? boundedId(options?.pairedDeviceId) : undefined
   const botId = !teammate && !selfClaimed && sender.bot ? boundedId(sender.bot.id) : undefined
   const botHostId =
     !teammate && !selfClaimed && sender.bot && ownId && resolvedHostId ? resolvedHostId : undefined
@@ -67,6 +71,11 @@ export function peerMailSenderSnapshot(
       ...(portableAvatar(sender.bot?.avatar) ? { botAvatar: sender.bot?.avatar } : {}),
       ...(botId ? { botId } : {}),
       ...(botHostId ? { botHostId } : {}),
+      ...(verifiedHostId ? { verifiedHostId } : {}),
+      ...(pairedDeviceId ? { pairedDeviceId } : {}),
+      ...((verifiedHostId || pairedDeviceId) && sender.sessionId
+        ? { peerSessionId: sender.sessionId }
+        : {}),
       ...(teammate ? { teammate: true } : {}),
       ...(host ? { host } : {})
     }

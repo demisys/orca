@@ -34,6 +34,7 @@ export type StructuredLaunchPromptOptions = {
 
 /** Share one staged-text send across launch callers; reserve the chat send slot at click so typed messages cannot overtake it before create. */
 export type StagedStructuredLaunchPrompt = {
+  target?: RuntimeClientTarget
   sessionId: string
   text: string
   attachments?: LaunchMessage['attachments']
@@ -62,6 +63,7 @@ export function stageStructuredLaunchPrompt(
   sessionId: string,
   text: string,
   options: {
+    target?: RuntimeClientTarget
     callerKeepsText?: true
     attachments?: LaunchMessage['attachments']
     skills?: LaunchMessage['skills']
@@ -129,9 +131,12 @@ export function discardStructuredLaunchPrompts(sessionId: string): void {
 }
 
 /** The chat is closing or its launch was cancelled: nothing it was sending goes out any more. */
-export function discardStructuredAgentSessionChatSends(sessionId: string): void {
+export function discardStructuredAgentSessionChatSends(
+  sessionId: string,
+  target?: RuntimeClientTarget
+): void {
   discardStructuredLaunchPrompts(sessionId)
-  dropStructuredAgentSessionSends(sessionId)
+  dropStructuredAgentSessionSends({ sessionId, target })
 }
 
 // Prepublication Stop returns unsent text to the composer while allowing chat startup to continue.
@@ -220,7 +225,7 @@ export function handBackStagedLaunchPrompt(prompt: StagedStructuredLaunchPrompt)
       '[native-chat-send] a launch message could not be put back in the composer',
       error
     )
-    publishStructuredAgentSessionSends(prompt.sessionId, {
+    publishStructuredAgentSessionSends(prompt, {
       notice: agentSessionWriteNoticeText(['messageNotSaved'])
     })
     return false

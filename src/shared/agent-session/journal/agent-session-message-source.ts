@@ -32,6 +32,11 @@ export type AgentMessageSender = Readonly<{
   bot?: true
   /** The paired computer the mail came from, by the name it gave; absent for this Orca's own senders. */
   host?: string
+  /** Transport identity of a paired server (pulled reply) or paired client (direct delivery). */
+  verifiedHostId?: string
+  pairedDeviceId?: string
+  /** Worker session bound by that peer; never a local party. */
+  peerSessionId?: OrcaSessionId
   /** That bot's avatar as its own Orca stores it, for a bot this Orca's catalog doesn't hold. */
   botAvatar?: string
   /** That bot's id on its own computer, for matching it in the viewer's multi-host bot catalog. */
@@ -171,6 +176,9 @@ const senderSchema = lazyZodSchema(() =>
     answerDeliveryId: salvagedOptional('answerDeliveryId', z.string().min(1)),
     bot: salvagedOptional('bot', z.literal(true)),
     host: salvagedOptional('host', z.string().transform(agentMessageSenderName).pipe(z.string())),
+    verifiedHostId: salvagedOptional('verifiedHostId', z.string().min(1).max(200)),
+    pairedDeviceId: salvagedOptional('pairedDeviceId', z.string().min(1).max(200)),
+    peerSessionId: salvagedOptional('peerSessionId', orcaSessionIdSchema),
     botAvatar: salvagedOptional('botAvatar', z.string().min(1).max(200)),
     botId: salvagedOptional('botId', z.string().min(1).max(200)),
     botHostId: salvagedOptional('botHostId', z.string().min(1).max(200)),

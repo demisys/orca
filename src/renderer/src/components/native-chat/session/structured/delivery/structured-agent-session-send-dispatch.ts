@@ -27,13 +27,13 @@ async function attempt(entry: StructuredAgentSessionPendingSend): Promise<void> 
     reconcile: runtime.activity.settle,
     beforeIssue: () => {
       runtime.activity.issue()
-      updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, {
+      updateStructuredAgentSessionPendingSend(entry, entry.clientMessageId, {
         issued: true
       })
     },
     abandoned: () => runtime.abort.signal.aborted || runtimes.get(entry.clientMessageId) !== runtime
   })
-  const current = findStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId)
+  const current = findStructuredAgentSessionPendingSend(entry, entry.clientMessageId)
   if (!outcome || !current) {
     return
   }

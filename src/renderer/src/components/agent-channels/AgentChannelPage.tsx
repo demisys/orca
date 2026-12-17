@@ -34,6 +34,7 @@ import {
 import { useChannelCatalog } from './channel-catalog'
 import { useChannelStatuses, markChannelRead, isUnread } from './channel-status'
 import { ChannelHistoryReader, type ChannelHistory } from './channel-history'
+import { useChannelPeers } from './channel-peers'
 import { ChannelMemberDialog } from './ChannelMemberDialog'
 import { ChannelActivity, MemberStrip } from './ChannelActivity'
 import { ChannelComposer } from './ChannelComposer'
@@ -151,6 +152,7 @@ function Channel({ channel }: { channel: AgentChannel }) {
   const appearance = useNativeChatStoreAppearanceStyle()
   const catalog = useChannelCatalog()
   const statuses = useChannelStatuses(channel.members)
+  const peers = useChannelPeers(channel)
   const stamps = useAppStoreEntry('agentChannelReadStamps', channel.id)
   const [overview, setOverview] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -169,11 +171,11 @@ function Channel({ channel }: { channel: AgentChannel }) {
           member,
           chat,
           status,
-          history: history[key],
+          history: history[key]?.peers === peers ? history[key] : undefined,
           unread: isUnread(member, status, stamps)
         }
       }),
-    [channel.members, catalog.chats, statuses, history, stamps]
+    [channel.members, catalog.chats, statuses, history, stamps, peers]
   )
   const active = rows.find((r) => addressKey(r.member) === thread)
   const actions = {
@@ -265,6 +267,7 @@ function Channel({ channel }: { channel: AgentChannel }) {
             ({ member, status }) =>
               status && (
                 <ChannelHistoryReader
+                  peers={peers}
                   key={addressKey(member)}
                   channel={channel}
                   member={member}

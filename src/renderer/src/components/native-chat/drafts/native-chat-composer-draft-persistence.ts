@@ -1,9 +1,8 @@
 // Persist whole memory records, journal unconfirmed changes on unload, and adopt other windows’ confirmed writes.
 
-import { basename } from '@/lib/path'
-import { isNativeChatKeptPastePath } from '../paste/native-chat-image-paste'
-import { isNativeChatPastedImagePath } from '../../../../../shared/native-chat/attachments/native-chat-image-label'
-import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
+import { persistChannelDraft, rememberChannelDraftBase } from './native-chat-channel-draft'
+import { isChannelDraftScope } from './native-chat-draft-scope'
+import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   dirtyScopes,
   deferredRemovals,
@@ -17,7 +16,6 @@ import {
   refusedScopes,
   unconfirmed,
   reconcileRestoredImageChecks,
-  type DraftRecord,
   type UnconfirmedDraftChange
 } from './native-chat-composer-draft-memory'
 import type { AppendBeforeLoad, DraftAppend } from './native-chat-composer-draft-load'
@@ -28,7 +26,6 @@ import {
 import {
   nativeChatComposerDraftStorage,
   parseStoredNativeChatComposerDraft,
-  type NativeChatComposerDraftImage,
   type StoredNativeChatComposerDraft
 } from './native-chat-composer-draft-storage'
 
@@ -55,35 +52,6 @@ function completeDeferredRemovals(destinationScope: string, savedAt: number): vo
   }
 }
 
-/** An image the draft names but can no longer send, so the user can attach it again. */
-export function unavailableNativeChatComposerDraftImage(
-  image: NativeChatComposerDraftImage
-): NativeChatComposerDraftImage {
-  return image.unavailableName === undefined
-    ? { id: image.id, path: '', unavailableName: basename(image.path) }
-    : image
-}
-
-/** A local paste in Orca's paste folder: it outlives the run, so a restore can show and send it. */
-export function isKeptLocalPaste(image: NativeChatComposerDraftImage): boolean {
-  return !image.connectionId && isNativeChatKeptPastePath(image.path)
-}
-
-/** Omit launch seeds; retain durable local/server pastes, reduce other pastes to unavailable names, and drop empty records. */
-function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | null {
-  const { unsavedText, ...saved } = record
-  const images = saved.images.map((image) =>
-    isNativeChatPastedImagePath(image.path) &&
-    !isKeptLocalPaste(image) &&
-    !isAgentSessionAttachmentStorePath(image.path)
-      ? unavailableNativeChatComposerDraftImage(image)
-      : image
-  )
-  const text = saved.text === unsavedText ? '' : saved.text
-  const hasTarget = saved.targetSelection || saved.channelRecipients?.length
-  return text || images.length || hasTarget ? { ...saved, text, images } : null
-}
-
 function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
   if (unconfirmed.get(scopeKey) === change) {
     unconfirmed.delete(scopeKey)
@@ -94,13 +62,13 @@ function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
   publishNativeChatDraftWrite(scopeKey, change.at)
 }
 
-export function publishNativeChatDraftWrite(scopeKey: string, at: number): void {
+function publishNativeChatDraftWrite(scopeKey: string, at: number): void {
   pruneNativeChatComposerDraftJournal(scopeKey, at)
   channel?.postMessage({ scopeKey })
   completeDeferredRemovals(scopeKey, at)
 }
 
-export function markScopeRefused(scopeKey: string, error: unknown): void {
+function markScopeRefused(scopeKey: string, error: unknown): void {
   if (!refusedScopes.has(scopeKey)) {
     console.warn('[native-chat-drafts] a draft could not be saved; it is kept in memory', error)
     refusedScopes.add(scopeKey)
@@ -114,6 +82,9 @@ function refuse(scopeKey: string, change: UnconfirmedDraftChange, error: unknown
   }
   unconfirmed.delete(scopeKey)
   dirtyScopes.add(scopeKey)
+  if (isChannelDraftScope(scopeKey)) {
+    journalNativeChatComposerDraftChanges(new Map([[scopeKey, change]]))
+  }
   markScopeRefused(scopeKey, error)
 }
 
@@ -124,8 +95,16 @@ function persist(scopeKey: string): void {
   const change: UnconfirmedDraftChange = { draft, at: draft?.savedAt ?? nextSavedAt() }
   unconfirmed.set(scopeKey, change)
   const storage = nativeChatComposerDraftStorage()
-  const written = (draft ? storage.write(scopeKey, draft) : storage.remove([scopeKey])).then(
-    () => {
+  const write = isChannelDraftScope(scopeKey)
+    ? persistChannelDraft(scopeKey, change, scopeWrites.get(scopeKey))
+    : draft
+      ? storage.write(scopeKey, draft)
+      : storage.remove([scopeKey])
+  const written = write.then(
+    (committed) => {
+      if (committed === false) {
+        return false
+      }
       confirm(scopeKey, change)
       return true
     },
@@ -137,7 +116,7 @@ function persist(scopeKey: string): void {
   trackNativeChatDraftWrite(scopeKey, written)
 }
 
-export function trackNativeChatDraftWrite(scopeKey: string, written: Promise<boolean>): void {
+function trackNativeChatDraftWrite(scopeKey: string, written: Promise<boolean>): void {
   inFlight.add(written)
   const pending = scopeWrites.get(scopeKey) ?? new Set()
   scopeWrites.set(scopeKey, pending)
@@ -275,6 +254,7 @@ function adoptForeignChange(message: unknown): void {
         return
       }
       const draft = parseStoredNativeChatComposerDraft(value)
+      rememberChannelDraftBase(scopeKey, draft)
       if (draft) {
         reconcileRestoredImageChecks(scopeKey, draft.images, records.get(scopeKey)?.images ?? [])
         installNativeChatDraftRecord(scopeKey, draft)

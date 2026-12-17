@@ -157,6 +157,6 @@ export function buildHostTwinPurgeState(
     ),
     ...twinSelectionPatch(s, twinHostIds, hostId)
   }
-  releasePurgedChatSendEchoes(s.unifiedTabsByWorktree, patch.unifiedTabsByWorktree, twinIds)
+  releasePurgedChatSendEchoes(s, patch.unifiedTabsByWorktree, twinIds)
   return patch
 }

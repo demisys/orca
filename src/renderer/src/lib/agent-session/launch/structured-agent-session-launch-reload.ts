@@ -88,12 +88,13 @@ export function restorePersistedStructuredLaunchState(
   if (
     record.firstMessage &&
     record.lifecycle !== 'failed' &&
-    !findStructuredAgentSessionPendingSend(sessionId, record.firstMessage.clientMessageId)
+    !findStructuredAgentSessionPendingSend(intent, record.firstMessage.clientMessageId)
   ) {
-    publishStructuredAgentSessionSends(sessionId, {
+    publishStructuredAgentSessionSends(intent, {
       entries: [
         {
           sessionId,
+          target: intent.target,
           clientMessageId: record.firstMessage.clientMessageId,
           body: record.firstMessage.body,
           previewUris: [],
@@ -102,7 +103,7 @@ export function restorePersistedStructuredLaunchState(
           issued: true,
           ...(record.options ? { options: record.options } : {})
         },
-        ...getStructuredAgentSessionPendingSends(sessionId)
+        ...getStructuredAgentSessionPendingSends(sessionId, intent.target)
       ]
     })
   }

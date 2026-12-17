@@ -138,7 +138,10 @@ function joinStructuredLaunchState(
       !repeat &&
       joined.promptDelivery !== 'draft' &&
       joined.promptAttachments?.length)
-      ? stageStructuredLaunchPrompt(existing.intent.sessionId, text, promptOwner(options))
+      ? stageStructuredLaunchPrompt(existing.intent.sessionId, text, {
+          ...promptOwner(options),
+          target: existing.intent.target
+        })
       : (repeat?.stagedPrompt ?? null)
   if (retrying) {
     restartStructuredLaunchState(existing)
@@ -200,7 +203,10 @@ function structuredAgentLaunchState(
   const text = launchPromptText(options)
   const stagedPrompt =
     text || (options.promptDelivery !== 'draft' && options.promptAttachments?.length)
-      ? stageStructuredLaunchPrompt(intent.sessionId, text, promptOwner(options))
+      ? stageStructuredLaunchPrompt(intent.sessionId, text, {
+          ...promptOwner(options),
+          target: intent.target
+        })
       : null
   const callers = createStructuredLaunchCallerGroup({
     kind: 'first',
@@ -250,7 +256,7 @@ export function cancelStructuredAgentLaunch(worktreeId: string, sessionId: strin
     state.intent.executionHostId,
     useAppStore.getState()
   )
-  discardStructuredAgentSessionChatSends(state.intent.sessionId)
+  discardStructuredAgentSessionChatSends(state.intent.sessionId, state.intent.target)
   abandonStructuredAgentSessionLaunchIntent(state.intent)
   notifyStructuredLaunchListeners(sessionId)
   return true

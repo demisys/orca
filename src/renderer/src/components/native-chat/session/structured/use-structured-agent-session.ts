@@ -241,7 +241,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       sends: sends.pending,
       items: () => stateRef.current.items,
       onClearSent: transcript.contextClear.onClearSent,
-      send: useStructuredAgentSessionCommandWrite(sessionId, write)
+      send: useStructuredAgentSessionCommandWrite(sessionId, write, target)
     }),
     journalItems: transcript.transcriptItems,
     /** The live tail's rows, while an older window may show instead. */

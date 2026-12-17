@@ -11,6 +11,7 @@ import type {
   PeerMailRelayPayload,
   PeerMailSender
 } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
 import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { botOfSession } from '../../../../bots/bot-session-tabs'
 import type { BotRequestAsker } from '../../../../../shared/bots/bot-acts-for'
@@ -70,6 +71,7 @@ export function peerMailSender(runtime: PeerMailRuntime, address: string): PeerM
     name: named.name,
     ...(named.agent ? { agent: named.agent } : {}),
     computer: runtime.readMachineName(),
+    ...(sessionId && isStructuredWorkerHandle(address) ? { sessionId } : {}),
     ...(hostId ? { hostId } : {}),
     ...(bot ? { bot: { id: bot.id, name: bot.name, avatar: bot.avatar } } : {})
   }

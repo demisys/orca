@@ -1,5 +1,6 @@
 // Preserve pre-hydration edits and replay appends on top of loaded drafts plus the unload journal.
 
+import { rememberChannelDraftBase } from './native-chat-channel-draft'
 import { noteRestoredNativeChatDraft } from './native-chat-draft-attachment-staging'
 import {
   dirtyScopes,
@@ -95,7 +96,11 @@ function applyLoaded(
   const drafts = new Map<string, StoredNativeChatComposerDraft | null>()
   for (const [scopeKey, value] of loaded) {
     if (!isNativeChatSetupDraft(scopeKey)) {
-      drafts.set(scopeKey, parseStoredNativeChatComposerDraft(value))
+      const draft = parseStoredNativeChatComposerDraft(value)
+      if (!load.editedBeforeLoad.has(scopeKey)) {
+        rememberChannelDraftBase(scopeKey, draft)
+      }
+      drafts.set(scopeKey, draft)
     }
   }
   for (const scopeKey of replayNativeChatComposerDraftJournal(drafts, journal)) {

@@ -83,6 +83,9 @@ const sender = lazyZodSchema(() =>
     botAvatar: salvaged,
     botId: salvaged,
     botHostId: salvaged,
+    verifiedHostId: salvaged,
+    pairedDeviceId: salvaged,
+    peerSessionId: salvaged,
     teammate: salvaged
   })
 )
@@ -216,11 +219,7 @@ export const storedMessageBody = lazyZodSchema(() =>
           computer: z.string().optional(),
           phone: z.string().optional()
         }),
-        z.object({
-          by: z.literal('agent'),
-          deviceId: z.string().optional(),
-          own: z.boolean().optional()
-        })
+        z.object({ by: z.literal('agent'), deviceId: text, own: z.boolean().optional() })
       ])
       .optional(),
     quoted: z.array(z.tuple([z.number(), z.number()])).optional(),

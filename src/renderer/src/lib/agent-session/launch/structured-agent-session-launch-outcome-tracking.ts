@@ -108,7 +108,8 @@ export function trackLaunchSettlement(
             receipt.sessionId,
             [receipt.firstMessage],
             [],
-            receipt.cursor
+            receipt.cursor,
+            state.intent.target
           )
         }
         return
@@ -124,7 +125,7 @@ export function trackLaunchSettlement(
         recordUnlistedCreatedChat(worktreeId, sessionId, executionHostId)
       }
       if (receipt.configurationFailure) {
-        publishStructuredAgentSessionSends(receipt.sessionId, {
+        publishStructuredAgentSessionSends(state.intent, {
           notice: `${getAgentLabel(state.intent.agent)}: ${agentSessionWriteFailureText(receipt.configurationFailure, 'option')}`
         })
       }
@@ -134,7 +135,8 @@ export function trackLaunchSettlement(
           receipt.sessionId,
           [receipt.firstMessage],
           [],
-          receipt.cursor
+          receipt.cursor,
+          state.intent.target
         )
       }
       notifyStructuredLaunchListeners(state.intent.sessionId)

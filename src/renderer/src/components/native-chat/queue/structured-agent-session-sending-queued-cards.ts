@@ -1,3 +1,4 @@
+import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { toast } from 'sonner'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -118,13 +119,14 @@ type SendingQueuedCardDisposition = 'queued' | 'dispatched' | 'none'
 /** Wait for an unacknowledged queued row's send to settle and report whether the host still holds a card. */
 async function awaitSendingQueuedCardRecorded(args: {
   sessionId: string
+  target?: RuntimeClientTarget
   messageId: string
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
   unconfirmedKind: 'send' | 'command'
 }): Promise<SendingQueuedCardDisposition> {
-  const { cards, isCurrent, messageId, queuedMessages, sessionId, unconfirmedKind } = args
+  const { cards, isCurrent, messageId, queuedMessages, unconfirmedKind } = args
   const pendingSettlement = pendingStructuredAgentSessionSendSettlement(messageId)
   if (pendingSettlement) {
     const { disposition, outcome } = await pendingSettlement
@@ -142,7 +144,7 @@ async function awaitSendingQueuedCardRecorded(args: {
   if (!cards.some((card) => card.messageId === messageId && card.hold === 'sending')) {
     return 'queued'
   }
-  const settled = findStructuredAgentSessionPendingSend(sessionId, messageId)
+  const settled = findStructuredAgentSessionPendingSend(args, messageId)
   if (settled?.phase === 'unconfirmed') {
     if (isCurrent()) {
       toast.error(agentSessionWriteFailureText({ kind: 'unconfirmed' }, unconfirmedKind))
@@ -163,6 +165,7 @@ export function alreadySentQueuedMessageNotice(): void {
 
 export async function sendQueuedMessageCard(args: {
   sessionId: string
+  target?: RuntimeClientTarget
   messageId: string
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
@@ -180,13 +183,14 @@ export async function sendQueuedMessageCard(args: {
 
 export async function deleteQueuedMessageCard(args: {
   sessionId: string
+  target?: RuntimeClientTarget
   messageId: string
   cards: readonly QueuedMessageCard[]
   queuedMessages: readonly AgentSessionQueuedMessage[] | null
   isCurrent: () => boolean
   mutate: StructuredAgentSessionMutate | null
 }): Promise<void> {
-  if (stopStructuredAgentSessionPendingSend(args.sessionId, args.messageId)) {
+  if (stopStructuredAgentSessionPendingSend(args, args.messageId)) {
     return
   }
   const state = await awaitSendingQueuedCardRecorded({ ...args, unconfirmedKind: 'command' })

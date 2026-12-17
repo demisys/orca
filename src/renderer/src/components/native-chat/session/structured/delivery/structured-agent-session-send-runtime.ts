@@ -19,7 +19,8 @@ import {
   structuredAgentSessionsWithPendingSends,
   structuredAgentSessionSendsWatched,
   updateStructuredAgentSessionPendingSend,
-  type StructuredAgentSessionPendingSend
+  type StructuredAgentSessionPendingSend,
+  type StructuredSendScope
 } from './structured-agent-session-pending-sends'
 
 export const STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS = 30_000
@@ -63,10 +64,10 @@ export function pendingStructuredAgentSessionSendSettlement(
 
 /** Stop one unissued pending send silently; returns true if cancelled before reaching the host. */
 export function stopStructuredAgentSessionPendingSend(
-  sessionId: string,
+  scope: StructuredSendScope,
   clientMessageId: string
 ): boolean {
-  const entry = findStructuredAgentSessionPendingSend(sessionId, clientMessageId)
+  const entry = findStructuredAgentSessionPendingSend(scope, clientMessageId)
   if (!entry) {
     return false
   }
@@ -91,11 +92,11 @@ let uploadTeardownInstalled = false
 
 /** Return unissued upload-backed sends to the composer draft before renderer teardown. */
 export function returnUnissuedStructuredAgentSessionUploads(): void {
-  for (const sessionId of structuredAgentSessionsWithPendingSends()) {
-    for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
+  for (const scope of structuredAgentSessionsWithPendingSends()) {
+    for (const entry of getStructuredAgentSessionPendingSends(scope.sessionId, scope.target)) {
       if (entry.uploadState !== undefined && !entry.issued) {
         try {
-          stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
+          stopStructuredAgentSessionPendingSend(scope, entry.clientMessageId)
         } catch (error) {
           console.error('[native-chat-send] an unissued upload could not be returned', error)
         }
@@ -142,7 +143,7 @@ export function finish(
     runtimes.delete(entry.clientMessageId)
     runtime.resolve({ outcome, ...(disposition ? { disposition } : {}) })
   }
-  updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, keep ?? null)
+  updateStructuredAgentSessionPendingSend(entry, entry.clientMessageId, keep ?? null)
 }
 
 function returnToComposer(
@@ -181,7 +182,7 @@ export function handBack(
       ? notice
       : [...(notice ?? []), 'messageNotSaved']
     if (parts?.length) {
-      publishStructuredAgentSessionSends(entry.sessionId, {
+      publishStructuredAgentSessionSends(entry, {
         notice: agentSessionWriteNoticeText(parts)
       })
     }
@@ -207,7 +208,7 @@ export function settleRecorded(
   const keep =
     from === 'reply' &&
     !(submission && dispatchWasWithdrawn(submission)) &&
-    structuredAgentSessionSendsWatched(entry.sessionId)
+    structuredAgentSessionSendsWatched(entry)
   finish(
     entry,
     'recorded',
@@ -249,8 +250,8 @@ export function handBackRefused(
   )
 }
 
-function onDeadline(sessionId: string, clientMessageId: string): void {
-  const entry = findStructuredAgentSessionPendingSend(sessionId, clientMessageId)
+function onDeadline(scope: StructuredSendScope, clientMessageId: string): void {
+  const entry = findStructuredAgentSessionPendingSend(scope, clientMessageId)
   if (!entry || entry.phase === 'recorded') {
     return
   }
@@ -276,7 +277,9 @@ export function beginSend(
   const { clientMessageId, sessionId } = entry
   const owner = getStructuredAgentSessionReadOwner(sessionId, target)
   const activity = owner.trackSend(clientMessageId)
-  const afterSequence = getStructuredAgentSessionPendingSends(sessionId).reduce<number | undefined>(
+  const afterSequence = getStructuredAgentSessionPendingSends(sessionId, target).reduce<
+    number | undefined
+  >(
     (max, item) =>
       item.recordedCursor !== undefined
         ? max === undefined
@@ -285,14 +288,14 @@ export function beginSend(
         : max,
     owner.getSnapshot().state.cursor?.sequence
   )
-  updateStructuredAgentSessionPendingSend(sessionId, clientMessageId, { afterSequence })
+  updateStructuredAgentSessionPendingSend(entry, clientMessageId, { afterSequence })
   const { promise: settlement, resolve } =
     Promise.withResolvers<StructuredAgentSessionSendSettlement>()
   runtimes.set(clientMessageId, {
     activity,
     target,
     abort: new AbortController(),
-    deadline: setTimeout(() => onDeadline(sessionId, clientMessageId), budgetMs),
+    deadline: setTimeout(() => onDeadline(entry, clientMessageId), budgetMs),
     settlement,
     resolve
   })

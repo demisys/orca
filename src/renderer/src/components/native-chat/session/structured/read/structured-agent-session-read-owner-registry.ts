@@ -1,5 +1,8 @@
+import { structuredSessionKey as structuredReadOwnerKey } from '../structured-session-key'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { StructuredAgentSessionReadOwner } from './structured-agent-session-read-owner-contract'
+
+export { structuredReadOwnerKey }
 
 const owners = new Map<string, StructuredAgentSessionReadOwner>()
 // Why: reopening a chat soon after its view was released paints this kept transcript at once and resumes from its
@@ -8,16 +11,6 @@ export const KEPT_RELEASED_READ_OWNERS = 6
 // Only the most-recent released scrolled-up chats keep deep parked history; older kept ones trim to the first page.
 export const KEPT_PARKED_RELEASED_READ_OWNERS = 2
 const released = new Map<string, StructuredAgentSessionReadOwner>()
-export function structuredReadOwnerKey(
-  sessionId: string,
-  target: RuntimeClientTarget | null,
-  unroutableHost = ''
-): string {
-  if (!target) {
-    return `unroutable:${unroutableHost}:${sessionId}`
-  }
-  return `${target.kind === 'local' ? 'local' : `environment:${target.environmentId}`}:${sessionId}`
-}
 export function findStructuredAgentSessionReadOwner(
   sessionId: string,
   target: RuntimeClientTarget | null,

@@ -213,7 +213,7 @@ export function buildFullWorktreePurgeState(
         : s.activeWorkspaceKey
     })()
   }
-  releasePurgedChatSendEchoes(s.unifiedTabsByWorktree, patch.unifiedTabsByWorktree, worktreeIdSet)
+  releasePurgedChatSendEchoes(s, patch.unifiedTabsByWorktree, worktreeIdSet)
   return patch
 }
 

@@ -16,6 +16,43 @@ function parseSnapshot(json: string | undefined) {
 }
 
 describe('peerMailSenderSnapshot', () => {
+  it('preserves only transport-attested host or device identity for a paired worker', () => {
+    const label = 'structworker_xyz on Laptop'
+    const sender = {
+      name: null,
+      computer: 'Laptop',
+      hostId: 'claimed',
+      sessionId: 'session-android'
+    }
+    const ownInstallationId = 'here'
+    expect
+      .soft(
+        parseSnapshot(
+          peerMailSenderSnapshot(label, sender, { ownInstallationId, verifiedHostId: 'paired' })
+        )
+      )
+      .toMatchObject({ verifiedHostId: 'paired', peerSessionId: 'session-android' })
+    expect
+      .soft(
+        parseSnapshot(
+          peerMailSenderSnapshot(label, sender, { ownInstallationId, pairedDeviceId: 'device' })
+        )
+      )
+      .toMatchObject({ pairedDeviceId: 'device', peerSessionId: 'session-android' })
+    expect(
+      parseSnapshot(peerMailSenderSnapshot(label, sender, { ownInstallationId }))
+    ).not.toHaveProperty('verifiedHostId')
+    expect(
+      parseSnapshot(
+        peerMailSenderSnapshot(label, sender, {
+          ownInstallationId,
+          verifiedHostId: 'paired',
+          teammate: true
+        })
+      )
+    ).not.toHaveProperty('verifiedHostId')
+  })
+
   it('persists botId and botHostId for paired bot mail with mascot or upload avatars', () => {
     const mascot = parseSnapshot(
       peerMailSenderSnapshot(

@@ -157,6 +157,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         ownInstallationId: runtimeId
           ? getPublishedHostDescriptor(runtimeId)?.installationId
           : undefined,
+        pairedDeviceId: ctx.pairedDeviceId,
         teammate: teammate !== null
       })
       const routed = await deliverPeerMailToBot(

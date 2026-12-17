@@ -44,7 +44,7 @@ export type MemberActions = {
   onRemove: (member: ChannelMember) => void
 }
 
-function activity(status: AgentSessionStatusSummary | undefined, t: Translate) {
+function activity(status: AgentSessionStatusSummary | undefined, t: Translate, prompt?: string) {
   if (!status) {
     return {
       Icon: Unplug,
@@ -53,21 +53,15 @@ function activity(status: AgentSessionStatusSummary | undefined, t: Translate) {
     }
   }
   const approval = status.awaitsApproval
-  if (approval) {
-    return {
-      Icon: ShieldQuestion,
-      needsInput: true,
-      label: t('channels.approval', 'Approval needed'),
-      detail: [approval.tool, approval.input].filter(Boolean).join(' · ')
-    }
-  }
   const question = status.awaitsBlockingQuestion ?? status.awaitsQuestion
-  if (question || status.awaitsAnswer || status.status === 'attention') {
+  if (approval || question || status.awaitsAnswer || status.status === 'attention') {
     return {
-      Icon: MessageCircleQuestion,
+      Icon: approval ? ShieldQuestion : MessageCircleQuestion,
       needsInput: true,
-      label: t('channels.attention', 'Needs you'),
-      detail: question?.text ?? t('channels.needsInput', 'Open the session to respond.')
+      label: approval
+        ? t('channels.approval', 'Approval needed')
+        : t('channels.attention', 'Needs you'),
+      detail: prompt ?? t('channels.needsInput', 'Open the session to respond.')
     }
   }
   if (status.status === 'working') {
@@ -271,7 +265,11 @@ function Message({
 
 function activityMessages(row: MemberActivity, overview: boolean, t: Translate): ChannelMessage[] {
   const { status, history } = row
-  const { detail, needsInput } = activity(status, t)
+  const { detail, needsInput } = activity(
+    status,
+    t,
+    status && history?.revision === historyRevision(status) ? history.prompt : undefined
+  )
   const messages = status ? [...(history?.messages ?? [])] : []
   const time = status?.statusStartedAt ?? status?.updatedAt ?? 0
   const last = messages.at(-1)

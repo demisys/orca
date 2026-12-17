@@ -1,3 +1,4 @@
+import { isChannelDraftScope } from './native-chat-draft-scope'
 import type {
   NativeChatComposerDraft,
   StoredNativeChatComposerDraft,
@@ -84,7 +85,11 @@ export function subscribeToNativeChatComposerDraft(
 /** A draft storage refused to save: it is kept in memory only until a later write lands. */
 export function isNativeChatComposerDraftUnsaved(scopeKey: string): boolean {
   scopeKey = currentDraftScope(scopeKey)
-  return !isNativeChatSetupDraft(scopeKey) && refusedScopes.has(scopeKey) && records.has(scopeKey)
+  return (
+    !isNativeChatSetupDraft(scopeKey) &&
+    refusedScopes.has(scopeKey) &&
+    (records.has(scopeKey) || isChannelDraftScope(scopeKey))
+  )
 }
 
 export function readNativeChatComposerDraft(

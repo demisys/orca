@@ -29,7 +29,8 @@ export function confirmStructuredLaunchFirstMessagePublication(
             sessionId,
             [receipt.firstMessage],
             [],
-            receipt.cursor
+            receipt.cursor,
+            state.intent.target
           )
         }
       })

@@ -19,9 +19,12 @@ import {
   personTypistOf,
   type PersonTypist
 } from '../../../../shared/agent-session/journal/agent-journal-typed-by'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
 import { agentJournalCardReturnedItemIds } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { channelReplyDetails, type ReplyDetails } from './channel-reply-details'
-import { channelMail } from './channel-mail'
+import { channelMail, type ChannelPeerLookup } from './channel-mail'
+import type { ChannelPeers } from './channel-peers'
 import { channelPromptText } from './channel-routing'
 import { readStamp } from './channel-status'
 
@@ -35,20 +38,39 @@ export type ChannelMessage = {
   turnId?: string
   reply?: ReplyDetails
 }
-export type ChannelHistory = { revision: string; messages: ChannelMessage[]; failed?: boolean }
 
-function channelMessages(
+export type ChannelHistory = {
+  peers: ChannelPeers
+  revision: string
+  messages: ChannelMessage[]
+  prompt?: string
+  failed?: boolean
+}
+
+export function projectChannelHistory(
   channel: AgentChannel,
   member: ChannelMember,
-  { items, submissions, latestTurn, hasOlder }: AgentSessionHistoryPage
-): ChannelMessage[] {
+  { items, submissions, latestTurn, hasOlder }: AgentSessionHistoryPage,
+  status: AgentSessionStatusSummary,
+  peer?: ChannelPeerLookup
+) {
   const returned = agentJournalCardReturnedItemIds(submissions)
   const turns = new Map<string, ChannelMessage>()
   const messages: ChannelMessage[] = []
   const running = new Set<string>()
   const replyVisibility = new Map<string, boolean>()
-  // A truncated tail may start halfway through an unrelated agent's private mail turn.
-  const showReply = (id: string) => replyVisibility.get(id) ?? !hasOlder
+  const privateTurns = new Set<string>()
+  const joinedTurn = new Map<string, string>()
+  for (const submission of submissions) {
+    if (submission.answeredInTurn) {
+      joinedTurn.set(
+        agentJournalSubmissionKey(submission.clientMessageId),
+        submission.answeredInTurn.turnItemId
+      )
+    }
+  }
+  const showReply = (id: string) => !privateTurns.has(id) && (replyVisibility.get(id) ?? !hasOlder)
+  let prompt: string | undefined
   const mail = new Map<string, ChannelMessage>()
   // A busy turn's opening row may have fallen outside the bounded tail.
   if (latestTurn?.turn.state === 'running') {
@@ -64,8 +86,18 @@ function channelMessages(
       running.add(itemId)
     }
     if (body.kind === 'message' && body.role === 'user' && !returned.has(itemId)) {
-      const delivery = body.from ? channelMail(channel, member, body) : undefined
+      const delivery = body.from ? channelMail(channel, member, body, peer) : undefined
       replyVisibility.set(itemId, delivery?.showReply ?? true)
+      // A separate mail delivery can steer a turn that started in public.
+      if (delivery && !delivery.showReply) {
+        const joined = joinedTurn.get(itemId)
+        if (joined) {
+          privateTurns.add(joined)
+        }
+        if (item.turnScope?.kind === 'turn') {
+          privateTurns.add(item.turnScope.turnItemId)
+        }
+      }
       for (const message of delivery?.messages ?? []) {
         mail.set(message.id, { ...message, time: item.observedAt, kind: 'mail' })
       }
@@ -83,10 +115,35 @@ function channelMessages(
       continue
     }
     if (body.kind === 'message' && body.from) {
-      fallback = itemId
+      fallback =
+        joinedTurn.get(itemId) ?? (turnScope?.kind === 'turn' ? turnScope.turnItemId : itemId)
       continue
     }
     const turnId = turnScope?.kind === 'turn' ? turnScope.turnItemId : fallback
+    if (
+      (body.kind === 'approval' || body.kind === 'question') &&
+      body.resolution.state === 'pending' &&
+      turnScope?.kind === 'turn' &&
+      replyVisibility.get(turnId) &&
+      showReply(turnId)
+    ) {
+      const { awaitsApproval, awaitsBlockingQuestion } = structuredAgentSessionAwaitedPrompt([item])
+      if (
+        awaitsApproval &&
+        awaitsApproval.tool === status.awaitsApproval?.tool &&
+        awaitsApproval.input === status.awaitsApproval.input
+      ) {
+        prompt = [awaitsApproval.tool, awaitsApproval.input].filter(Boolean).join(' · ')
+      }
+      const question = status.awaitsBlockingQuestion ?? status.awaitsQuestion
+      if (
+        question &&
+        awaitsBlockingQuestion?.text === question.text &&
+        (status.awaitsBlockingQuestion || status.awaitsQuestion?.itemId === itemId)
+      ) {
+        prompt = awaitsBlockingQuestion.text
+      }
+    }
     if (body.kind === 'status' && body.failure && showReply(turnId)) {
       messages.push({ id: itemId, time: observedAt, kind: 'failure', text: body.text })
       continue
@@ -120,7 +177,10 @@ function channelMessages(
       })
     }
   }
-  return [...messages, ...mail.values(), ...turns.values()].sort((a, b) => a.time - b.time)
+  return {
+    messages: [...messages, ...mail.values(), ...turns.values()].sort((a, b) => a.time - b.time),
+    prompt
+  }
 }
 
 export function historyRevision(status: AgentSessionStatusSummary) {
@@ -132,11 +192,13 @@ export function historyRevision(status: AgentSessionStatusSummary) {
 
 export function ChannelHistoryReader({
   channel,
+  peers,
   member,
   status,
   setHistory
 }: {
   channel: AgentChannel
+  peers: ChannelPeers
   member: ChannelMember
   status: AgentSessionStatusSummary
   setHistory: Dispatch<SetStateAction<Record<string, ChannelHistory>>>
@@ -151,9 +213,9 @@ export function ChannelHistoryReader({
       return
     }
     const abort = new AbortController()
-    function publish(result: ChannelHistory) {
+    function publish(result: Omit<ChannelHistory, 'peers'>) {
       if (!abort.signal.aborted) {
-        setHistory((old) => ({ ...old, [key]: result }))
+        setHistory((old) => ({ ...old, [key]: { ...result, peers } }))
       }
     }
     void callStructuredAgentSession<AgentSessionHistoryResult>(
@@ -166,16 +228,23 @@ export function ChannelHistoryReader({
         if (page.sessionId !== sessionId) {
           throw new Error('Unexpected session in channel history')
         }
-        const messages = channelMessages(channel, member, page)
+        const { messages, prompt } = projectChannelHistory(
+          channel,
+          member,
+          page,
+          status,
+          (host) => peers[host]
+        )
         const lastReplyId = messages.findLast((message) => message.kind === 'assistant')?.turnId
         if (lastReplyId === undefined) {
-          publish({ revision, messages })
+          publish({ revision, messages, prompt })
           return
         }
         const details = channelReplyDetails(page, agent, lastReplyId)
         function showReplies(options?: AgentSessionOptionsResult) {
           publish({
             revision,
+            prompt,
             messages: messages.map((message) =>
               message.turnId === undefined
                 ? message
@@ -199,6 +268,6 @@ export function ChannelHistoryReader({
       })
       .catch(() => publish({ revision, messages: [], failed: true }))
     return () => abort.abort()
-  }, [executionHostId, sessionId, key, revision, setHistory, agent, channel, member])
+  }, [executionHostId, sessionId, key, revision, setHistory, agent, channel, member, status, peers])
   return null
 }

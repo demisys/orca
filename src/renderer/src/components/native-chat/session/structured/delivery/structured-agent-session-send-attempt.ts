@@ -31,21 +31,28 @@ import {
 } from '../../../../../../../shared/agent-session/failures/agent-session-write-failure'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
-import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
+import {
+  sendScopeKey,
+  type StructuredSendScope,
+  type StructuredAgentSessionPendingSend
+} from './structured-agent-session-pending-sends'
 import { answersAsTeammateDevice } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import { SHARED_BOT_HOST_ERRORS } from '../../../../../../../shared/bots/shared-bot-hosts'
 // Only agentSession.send mutates; stops during earlier local/read-only work prove the request never went out.
 
 const fences = new Map<string, number>()
 
-export function noteStructuredAgentSessionFence(sessionId: string, fence: number | null): void {
+export function noteStructuredAgentSessionFence(
+  scope: StructuredSendScope,
+  fence: number | null
+): void {
   if (fence !== null) {
-    fences.set(sessionId, fence)
+    fences.set(sendScopeKey(scope), fence)
   }
 }
 
-export function forgetStructuredAgentSessionFence(sessionId: string): void {
-  fences.delete(sessionId)
+export function forgetStructuredAgentSessionFence(scope: StructuredSendScope): void {
+  fences.delete(sendScopeKey(scope))
 }
 
 export function resetStructuredAgentSessionFencesForTests(): void {
@@ -53,7 +60,8 @@ export function resetStructuredAgentSessionFencesForTests(): void {
 }
 
 async function knownFence(target: RuntimeClientTarget, sessionId: string): Promise<number | null> {
-  const known = fences.get(sessionId)
+  const key = sendScopeKey({ sessionId, target })
+  const known = fences.get(key)
   if (known !== undefined) {
     return known
   }
@@ -67,7 +75,7 @@ async function knownFence(target: RuntimeClientTarget, sessionId: string): Promi
   if (typeof fence !== 'number') {
     return null
   }
-  fences.set(sessionId, fence)
+  fences.set(key, fence)
   return fence
 }
 

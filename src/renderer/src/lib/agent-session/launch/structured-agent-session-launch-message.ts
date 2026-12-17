@@ -38,7 +38,10 @@ export function relaunchFailedStructuredAgentSessionWithMessage(
     launchResult: state.promise,
     target: state.intent.target,
     options: { requestId: createNonSecureContextUuid(), prompt: text },
-    stagedPrompt: stageStructuredLaunchPrompt(sessionId, text, options)
+    stagedPrompt: stageStructuredLaunchPrompt(sessionId, text, {
+      ...options,
+      target: state.intent.target
+    })
   })
   trackStructuredLaunchPromptOutcome(state, caller)
   return caller.promptDeliveryResult ?? null
@@ -57,11 +60,14 @@ export function sendMessageToStartingStructuredAgentSession(
     (lifecycle === 'visibility-unknown' &&
       !structuredAgentSessionLaunchHasRetainedInput(worktreeId, sessionId))
   const state = getStructuredLaunchStateBySessionId(sessionId)
-  if (!starting || !state || structuredAgentSessionSendOut(sessionId)) {
+  if (!starting || !state || structuredAgentSessionSendOut(state.intent)) {
     return null
   }
   // Typed before the agent could answer, so it waits behind any opening turn instead of steering it.
-  const stagedPrompt = stageStructuredLaunchPrompt(sessionId, text, { delivery: 'queue-if-active' })
+  const stagedPrompt = stageStructuredLaunchPrompt(sessionId, text, {
+    target: state.intent.target,
+    delivery: 'queue-if-active'
+  })
   if (!stagedPrompt.slot) {
     return null
   }

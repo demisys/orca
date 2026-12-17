@@ -1,6 +1,8 @@
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   findStructuredAgentSessionPendingSend,
+  sendScopeKey,
+  type StructuredSendScope,
   structuredAgentSessionSendOut,
   updateStructuredAgentSessionPendingSend
 } from './structured-agent-session-pending-sends'
@@ -13,30 +15,31 @@ export const UPLOAD_STALL_TIMEOUT_MS = 30_000
 const sessionSendChains = new Map<string, Promise<void>>()
 
 export function shouldChainStructuredAgentSessionSend(
-  input: Pick<StructuredAgentSessionSendInput, 'sessionId' | 'prepareAttachments'>
+  input: Pick<StructuredAgentSessionSendInput, 'sessionId' | 'target' | 'prepareAttachments'>
 ): boolean {
   return Boolean(
     input.prepareAttachments ||
-    sessionSendChains.has(input.sessionId) ||
-    structuredAgentSessionSendOut(input.sessionId)
+    sessionSendChains.has(sendScopeKey(input)) ||
+    structuredAgentSessionSendOut(input)
   )
 }
 
-export function clearStructuredAgentSessionSendChain(sessionId: string): void {
-  sessionSendChains.delete(sessionId)
+export function clearStructuredAgentSessionSendChain(scope: StructuredSendScope): void {
+  sessionSendChains.delete(sendScopeKey(scope))
 }
 
 /** Track an outcome in the session's FIFO send chain and return any predecessor tail to wait on. */
 export function claimStructuredAgentSessionSendChain(
-  sessionId: string,
+  scope: StructuredSendScope,
   outcome: Promise<StructuredAgentSessionSendOutcome>
 ): Promise<void> | undefined {
-  const predecessor = sessionSendChains.get(sessionId)
+  const key = sendScopeKey(scope)
+  const predecessor = sessionSendChains.get(key)
   const tail = Promise.all([predecessor ?? Promise.resolve(), outcome]).then(() => undefined)
-  sessionSendChains.set(sessionId, tail)
+  sessionSendChains.set(key, tail)
   void tail.finally(() => {
-    if (sessionSendChains.get(sessionId) === tail) {
-      sessionSendChains.delete(sessionId)
+    if (sessionSendChains.get(key) === tail) {
+      sessionSendChains.delete(key)
     }
   })
   return predecessor
@@ -68,7 +71,7 @@ export function enqueueChainedSend(
   reservation.legacy()
 
   if (!input.prepareAttachments) {
-    const predecessor = claimStructuredAgentSessionSendChain(input.sessionId, reservation.outcome)
+    const predecessor = claimStructuredAgentSessionSendChain(input, reservation.outcome)
     void (predecessor ?? Promise.resolve()).then(() => {
       if (!reservation.active()) {
         return
@@ -123,7 +126,7 @@ export function enqueueChainedSend(
           activeAbort = null
         }
         attemptAbort.abort('stalled')
-        updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
+        updateStructuredAgentSessionPendingSend(input, reservation.clientMessageId, {
           uploadState: 'failed',
           uploadFailureReason: 'stalled'
         })
@@ -149,10 +152,7 @@ export function enqueueChainedSend(
         if (activeAbort === attemptAbort) {
           activeAbort = null
         }
-        const predecessor = claimStructuredAgentSessionSendChain(
-          input.sessionId,
-          reservation.outcome
-        )
+        const predecessor = claimStructuredAgentSessionSendChain(input, reservation.outcome)
         await predecessor
         if (!reservation.active()) {
           return
@@ -160,7 +160,7 @@ export function enqueueChainedSend(
         if (!reservation.prepare({ ...prepared, skills: input.skills })) {
           return
         }
-        updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
+        updateStructuredAgentSessionPendingSend(input, reservation.clientMessageId, {
           uploadState: undefined,
           uploadFailureReason: undefined
         })
@@ -179,7 +179,7 @@ export function enqueueChainedSend(
         if (!attemptAbort.signal.aborted) {
           attemptAbort.abort('failed')
         }
-        updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
+        updateStructuredAgentSessionPendingSend(input, reservation.clientMessageId, {
           uploadState: 'failed',
           uploadFailureReason: undefined
         })
@@ -189,14 +189,11 @@ export function enqueueChainedSend(
 
   registerControls({
     retry: () => {
-      const current = findStructuredAgentSessionPendingSend(
-        input.sessionId,
-        reservation.clientMessageId
-      )
+      const current = findStructuredAgentSessionPendingSend(input, reservation.clientMessageId)
       if (!current || current.uploadState !== 'failed') {
         return
       }
-      updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {
+      updateStructuredAgentSessionPendingSend(input, reservation.clientMessageId, {
         uploadState: 'uploading',
         uploadFailureReason: undefined
       })

@@ -2,6 +2,10 @@ export const STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX = 'agent-session:'
 export const BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX = 'bot-item-comment:'
 export const BOT_GROUP_DRAFT_SCOPE_PREFIX = 'bot-group:'
 
+export function isChannelDraftScope(scopeKey: string): boolean {
+  return scopeKey.startsWith('channel:')
+}
+
 export function channelDraftScopeKey(id: string): string {
   return `channel:${id}`
 }

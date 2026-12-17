@@ -20,6 +20,8 @@ export const PeerMailSender = lazyZodSchema(() =>
     computer: LINE,
     /** The sending Orca's persisted host installation id; an older Orca omits it. */
     hostId: LINE.min(1).optional(),
+    /** A structured worker's Orca session, resolved by the sending runtime, not its opaque handle. */
+    sessionId: LINE.min(1).optional(),
     bot: z.object({ id: LINE, name: LINE, avatar: LINE.nullable() }).optional()
   })
 )

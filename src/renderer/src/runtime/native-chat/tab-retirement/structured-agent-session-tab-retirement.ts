@@ -93,10 +93,10 @@ export function beginStructuredAgentSessionTabClose(args: {
       executionHostIdForStructuredTarget(args.target),
       args.layoutOwner
     )
-    discardStructuredAgentSessionChatSends(args.sessionId)
+    discardStructuredAgentSessionChatSends(args.sessionId, args.target)
   } else {
     // Withdraw unsent sends back to draft; in-flight work settles from its own answer.
-    stopStructuredAgentSessionSends(args.sessionId)
+    stopStructuredAgentSessionSends(args)
   }
   const { environmentId } = structuredAgentSessionFocusOwner(args.target)
   // Pinned to the pairing at close start, so a re-pair mid-close can't miss the clear.

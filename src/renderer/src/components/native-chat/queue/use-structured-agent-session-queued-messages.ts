@@ -79,7 +79,7 @@ export function useStructuredAgentSessionQueuedMessages(args: {
 }) {
   const { composerScopeKey, enabled, hasPendingPrompt, mutate, submissions } = args
   const { admit, capturePresentation, isWorking, queuePause, steerInterrupts } = args
-  const { sessionId } = args.editTransport
+  const { sessionId, target } = args.editTransport
   const queueSource = useMemo(() => createQueueBatchCardSource(), [])
   const queuedMessages = queueSource(args.queuedMessages)
   const queuePaused = queuePause !== null
@@ -170,13 +170,14 @@ export function useStructuredAgentSessionQueuedMessages(args: {
   const cardAction = useCallback(
     (messageId: string, isCurrent: () => boolean) => ({
       sessionId,
+      target,
       messageId,
       cards: heldRef.current,
       queuedMessages: queuedMessagesRef.current,
       isCurrent,
       mutate: admit()?.mutate ?? null
     }),
-    [admit, sessionId]
+    [admit, sessionId, target]
   )
   const steer = useCallback(
     async (messageId: string): Promise<void> => {

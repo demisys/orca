@@ -19,5 +19,5 @@ export function publishStructuredAgentSessionCreateHydration(
     return
   }
   getStructuredAgentSessionReadOwner(intent.sessionId, intent.target).publishCreated(page)
-  noteStructuredAgentSessionFence(intent.sessionId, fence)
+  noteStructuredAgentSessionFence(intent, fence)
 }

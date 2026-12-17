@@ -17,7 +17,7 @@ import type {
 import { appendToNativeChatComposerDraft } from '../../../drafts/native-chat-composer-draft-store'
 import { isNativeChatStagedUploadPath } from '../../../drafts/native-chat-draft-attachment-staging'
 import { structuredAgentSessionDraftScopeKey } from '../../../drafts/native-chat-draft-scope'
-import { unavailableNativeChatComposerDraftImage } from '../../../drafts/native-chat-composer-draft-persistence'
+import { unavailableNativeChatComposerDraftImage } from '../../../drafts/native-chat-composer-draft-saved-form'
 import { promptMarkersToImageReferences } from '../../../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import {
   FILE_REFERENCE_NODE,

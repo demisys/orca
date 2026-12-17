@@ -75,26 +75,35 @@ export function useStructuredAgentSessionSends(args: {
       AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
     ) === 'supported'
   const subscribe = useCallback(
-    (listener: () => void) => subscribeToStructuredAgentSessionPendingSends(sessionId, listener),
-    [sessionId]
+    (listener: () => void) =>
+      subscribeToStructuredAgentSessionPendingSends({ sessionId, target }, listener),
+    [sessionId, target]
   )
   // Retain recorded echoes until history catches up, including while Activity disconnects the view.
   useNativeChatPaneLifetimeEffect(useCallback(() => subscribe(() => {}), [subscribe]))
   const pending = useSyncExternalStore(subscribe, () =>
-    getStructuredAgentSessionPendingSends(sessionId)
+    getStructuredAgentSessionPendingSends(sessionId, target)
   )
   const notice = useSyncExternalStore(subscribe, () =>
-    getStructuredAgentSessionSendNotice(sessionId)
+    getStructuredAgentSessionSendNotice({ sessionId, target })
   )
-  const held = useSyncExternalStore(subscribe, () => structuredAgentSessionSendsHeld(sessionId))
+  const held = useSyncExternalStore(subscribe, () =>
+    structuredAgentSessionSendsHeld({ sessionId, target })
+  )
 
   useEffect(() => {
-    noteStructuredAgentSessionFence(sessionId, fence)
-  }, [fence, sessionId])
+    noteStructuredAgentSessionFence({ sessionId, target }, fence)
+  }, [fence, sessionId, target])
 
   useEffect(() => {
-    settleStructuredAgentSessionSendsFromJournal(sessionId, submissions, queuedMessageIds, cursor)
-  }, [cursor, pending, queuedMessageIds, sessionId, submissions])
+    settleStructuredAgentSessionSendsFromJournal(
+      sessionId,
+      submissions,
+      queuedMessageIds,
+      cursor,
+      target
+    )
+  }, [cursor, pending, queuedMessageIds, sessionId, submissions, target])
 
   const recoverLegacy = historyLoaded && fence !== null
   // Why an event: once per open, from the first loaded history; later batches add nothing it needs.
@@ -153,7 +162,7 @@ export function useStructuredAgentSessionSends(args: {
         void sent.outcome.then(request.onSettled)
       }
       // The same projection that draws the transcript decides it.
-      const admitted = getStructuredAgentSessionPendingSends(sessionId).filter(
+      const admitted = getStructuredAgentSessionPendingSends(sessionId, target).filter(
         (entry) => entry.clientMessageId === sent.clientMessageId
       )
       return admitted.length > 0 &&
@@ -182,6 +191,6 @@ export function useStructuredAgentSessionSends(args: {
     /** Why the last message came back to the composer, until the next send. */
     error: notice,
     send,
-    stopSends: () => stopStructuredAgentSessionSends(sessionId)
+    stopSends: () => stopStructuredAgentSessionSends({ sessionId, target })
   }
 }

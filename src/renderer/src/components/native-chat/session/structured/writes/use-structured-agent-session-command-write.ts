@@ -1,3 +1,4 @@
+import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-chat-pane-lifetime'
 import { useCallback, useContext, useRef } from 'react'
@@ -48,7 +49,8 @@ function keepClearHoldPastView(
  */
 export function useStructuredAgentSessionCommandWrite(
   sessionId: string,
-  write: StructuredAgentSessionWrite
+  write: StructuredAgentSessionWrite,
+  target?: RuntimeClientTarget
 ): (
   command: AgentSessionConversationCommand,
   delivery?: 'queue-if-active',
@@ -98,7 +100,7 @@ export function useStructuredAgentSessionCommandWrite(
       if (command !== 'clear') {
         return send()
       }
-      const release = holdStructuredAgentSessionSends(sessionId)
+      const release = holdStructuredAgentSessionSends({ sessionId, target })
       setTimeout(() => {
         release()
         // A spent hold leaves nothing for later unmounts to carry.
@@ -134,6 +136,6 @@ export function useStructuredAgentSessionCommandWrite(
         }
       )
     },
-    [sessionId, write, keptRef, shownInTabRef, viewTab]
+    [sessionId, target, write, keptRef, shownInTabRef, viewTab]
   )
 }

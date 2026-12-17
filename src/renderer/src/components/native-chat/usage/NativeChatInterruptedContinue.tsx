@@ -155,7 +155,9 @@ export function useNativeChatInterruptedContinuation(input: {
       if (
         usageLimitTurnItemId === null ||
         usageCapability === 'unknown' ||
-        getStructuredAgentSessionPendingSends(sessionId).some((entry) => entry.phase === 'sending')
+        getStructuredAgentSessionPendingSends(sessionId, target).some(
+          (entry) => entry.phase === 'sending'
+        )
       ) {
         return
       }
@@ -163,7 +165,7 @@ export function useNativeChatInterruptedContinuation(input: {
       setUsageFailure(null)
       reportComposerError(null)
       // Keeping the draft must not keep the previous send's error.
-      publishStructuredAgentSessionSends(sessionId, { notice: null })
+      publishStructuredAgentSessionSends({ sessionId, target }, { notice: null })
       const transport = latestTransport.current
       const admission = transport.send(NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE, [], {
         callerKeepsText: true,
@@ -189,7 +191,15 @@ export function useNativeChatInterruptedContinuation(input: {
         }
       }
     },
-    [usageLimitTurnItemId, usageCapability, sessionId, reportComposerError, focusComposer, agent]
+    [
+      usageLimitTurnItemId,
+      usageCapability,
+      sessionId,
+      target,
+      reportComposerError,
+      focusComposer,
+      agent
+    ]
   )
   const continueNow = useCallback((): void => {
     if (offered === null) {

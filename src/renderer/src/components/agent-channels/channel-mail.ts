@@ -1,3 +1,4 @@
+import { isStructuredWorkerHandle } from '../../../../shared/orchestration/workers/structured-worker-handle'
 import {
   addressKey,
   type AgentChannel,
@@ -15,22 +16,53 @@ import { collapseRepeatedReplyPrefixes } from '../../../../shared/orchestration/
 import { pairedLabelParts } from '../../../../shared/orchestration/mailbox/sender-address-name'
 import { channelThreadPrefix } from './channel-routing'
 
+export type ChannelPeer = { installationId?: string | null; pairedDeviceId?: string | null }
+export type ChannelPeerLookup = (host: ChannelMember['executionHostId']) => ChannelPeer | undefined
+
 function matchesSender(
   sender: AgentMessageSender,
   member: ChannelMember,
-  recipient: ChannelMember
+  recipient: ChannelMember,
+  peer: ChannelPeerLookup
 ) {
+  if (sender.teammate) {
+    return false
+  }
   if (member.executionHostId === recipient.executionHostId) {
-    return !sender.host && sender.party.orcaSessionId === member.sessionId
+    return (
+      !sender.host &&
+      !sender.verifiedHostId &&
+      !sender.pairedDeviceId &&
+      sender.party.orcaSessionId === member.sessionId
+    )
+  }
+  // Only local-to-paired questions and their replies have a verifiable route from this desktop.
+  if (member.executionHostId === 'local') {
+    if (
+      !sender.pairedDeviceId ||
+      peer(recipient.executionHostId)?.pairedDeviceId !== sender.pairedDeviceId
+    ) {
+      return false
+    }
+  } else if (
+    recipient.executionHostId !== 'local' ||
+    !sender.verifiedHostId ||
+    peer(member.executionHostId)?.installationId !== sender.verifiedHostId
+  ) {
+    return false
   }
   const { own, suffix } = pairedLabelParts(sender.party.address)
-  return sender.host && suffix && parseOrcaSessionAddress(own) === member.sessionId
+  const session = isStructuredWorkerHandle(own)
+    ? sender.peerSessionId
+    : parseOrcaSessionAddress(own)
+  return !!suffix && session === member.sessionId
 }
 
 export function channelMail(
   channel: AgentChannel,
   recipient: ChannelMember,
-  body: AgentJournalMessageItem
+  body: AgentJournalMessageItem,
+  peer: ChannelPeerLookup = () => undefined
 ) {
   const source = readAgentMessageSource(body.from)
   const notice = orchestrationMailNotice(source)
@@ -44,14 +76,16 @@ export function channelMail(
     if (!channelThreadId || !content) {
       continue
     }
-    const sender = source?.senders.find((s) => s.party.address === from)
+    // A folded notice can contain the same display address from two pairings.
+    const candidates = source?.senders.filter((s) => s.party.address === from)
+    const sender = candidates?.length === 1 ? candidates[0] : undefined
     if (!sender) {
       continue
     }
     for (const member of channel.members) {
       if (
         addressKey(member) === addressKey(recipient) ||
-        !matchesSender(sender, member, recipient)
+        !matchesSender(sender, member, recipient, peer)
       ) {
         continue
       }

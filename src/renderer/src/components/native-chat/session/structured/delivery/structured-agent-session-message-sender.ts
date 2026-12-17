@@ -27,7 +27,8 @@ import {
   publishStructuredAgentSessionSends,
   structuredAgentSessionsWithPendingSends,
   updateStructuredAgentSessionPendingSend,
-  type StructuredAgentSessionPendingSend
+  type StructuredAgentSessionPendingSend,
+  type StructuredSendScope
 } from './structured-agent-session-pending-sends'
 import {
   claimStructuredAgentSessionSendChain,
@@ -80,7 +81,7 @@ export function sendStructuredAgentSessionMessage(
   }
   input.onCreated?.(entry.clientMessageId)
   const sent = dispatchStructuredAgentSessionSend(entry, input.target)
-  claimStructuredAgentSessionSendChain(input.sessionId, sent.outcome)
+  claimStructuredAgentSessionSendChain(input, sent.outcome)
   return sent
 }
 
@@ -110,11 +111,9 @@ function createSendReservation(
     }
   })
   const outcome = settlement.then((result) => result.outcome)
-  const predecessor = chain
-    ? claimStructuredAgentSessionSendChain(entry.sessionId, outcome)
-    : undefined
+  const predecessor = chain ? claimStructuredAgentSessionSendChain(entry, outcome) : undefined
   const held = (): StructuredAgentSessionPendingSend | undefined =>
-    sent ? undefined : findStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId)
+    sent ? undefined : findStructuredAgentSessionPendingSend(entry, entry.clientMessageId)
   const deadline = setTimeout(() => {
     const current = held()
     if (current) {
@@ -126,7 +125,7 @@ function createSendReservation(
     reservations.get(entry.clientMessageId)?.cancel?.('drop')
     clearTimeout(deadline)
     if (held()) {
-      updateStructuredAgentSessionPendingSend(entry.sessionId, entry.clientMessageId, null)
+      updateStructuredAgentSessionPendingSend(entry, entry.clientMessageId, null)
       settleReservation({ outcome: 'dropped' })
     }
   }
@@ -141,7 +140,7 @@ function createSendReservation(
     clearTimeout(deadline)
     handBack(current, null)
     if (notice !== null) {
-      publishStructuredAgentSessionSends(entry.sessionId, { notice })
+      publishStructuredAgentSessionSends(entry, { notice })
     }
     settleReservation({ outcome: 'returned' })
   }
@@ -162,7 +161,7 @@ function createSendReservation(
       if (!current) {
         return false
       }
-      updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
+      updateStructuredAgentSessionPendingSend(current, current.clientMessageId, {
         body: structuredAgentSessionSendBody(input.text, input.attachments ?? [], input.skills),
         previewUris: (input.attachments ?? []).map((image) => image.previewUri)
       })
@@ -218,17 +217,14 @@ function createSendReservation(
             return false
           }
           activity?.issue()
-          updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
+          updateStructuredAgentSessionPendingSend(current, current.clientMessageId, {
             issued: true
           })
           return true
         },
         settle: (result) => {
           activity?.settle(false)
-          const pending = findStructuredAgentSessionPendingSend(
-            current.sessionId,
-            current.clientMessageId
-          )
+          const pending = findStructuredAgentSessionPendingSend(current, current.clientMessageId)
           if (!pending || pending.phase === 'recorded') {
             return
           }
@@ -252,9 +248,10 @@ export function settleStructuredAgentSessionSendsFromJournal(
   sessionId: string,
   submissions: readonly AgentJournalSubmission[],
   queuedMessageIds: readonly string[],
-  cursor?: AgentJournalCursor | null
+  cursor?: AgentJournalCursor | null,
+  target?: RuntimeClientTarget
 ): void {
-  const entries = getStructuredAgentSessionPendingSends(sessionId)
+  const entries = getStructuredAgentSessionPendingSends(sessionId, target)
   let facts: ReturnType<typeof structuredAgentSessionSettledSends> | undefined
   const settled = () =>
     (facts ??= structuredAgentSessionSettledSends(submissions, queuedMessageIds))
@@ -279,14 +276,16 @@ export function settleStructuredAgentSessionSendsFromJournal(
 }
 
 /** Stop returns unissued sends silently; issued requests settle from their answer without retry. */
-export function stopStructuredAgentSessionSends(sessionId: string): void {
-  for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
-    stopStructuredAgentSessionPendingSend(sessionId, entry.clientMessageId)
+export function stopStructuredAgentSessionSends(scope: StructuredSendScope): void {
+  const { sessionId, target } = typeof scope === 'string' ? { sessionId: scope } : scope
+  for (const entry of getStructuredAgentSessionPendingSends(sessionId, target)) {
+    stopStructuredAgentSessionPendingSend(scope, entry.clientMessageId)
   }
 }
 
-export function dropStructuredAgentSessionSends(sessionId: string): void {
-  for (const entry of getStructuredAgentSessionPendingSends(sessionId)) {
+export function dropStructuredAgentSessionSends(scope: StructuredSendScope): void {
+  const { sessionId, target } = typeof scope === 'string' ? { sessionId: scope } : scope
+  for (const entry of getStructuredAgentSessionPendingSends(sessionId, target)) {
     const runtime = runtimes.get(entry.clientMessageId)
     reservations.get(entry.clientMessageId)?.drop()
     if (runtime) {
@@ -297,17 +296,17 @@ export function dropStructuredAgentSessionSends(sessionId: string): void {
       runtime.resolve({ outcome: 'dropped' })
     }
   }
-  clearStructuredAgentSessionSendChain(sessionId)
-  forgetStructuredAgentSessionFence(sessionId)
-  clearStructuredAgentSessionPendingSends(sessionId)
+  clearStructuredAgentSessionSendChain(scope)
+  forgetStructuredAgentSessionFence(scope)
+  clearStructuredAgentSessionPendingSends(scope)
 }
 
 export function resetStructuredAgentSessionSendsForTests(): void {
   resetStructuredAgentSessionUploadTeardownForTests()
   resetStructuredAgentSessionReadOwnersForTests()
-  for (const sessionId of structuredAgentSessionsWithPendingSends()) {
-    publishStructuredAgentSessionSends(sessionId, { holds: 0 })
-    dropStructuredAgentSessionSends(sessionId)
+  for (const scope of structuredAgentSessionsWithPendingSends()) {
+    publishStructuredAgentSessionSends(scope, { holds: 0 })
+    dropStructuredAgentSessionSends(scope)
   }
   resetStructuredAgentSessionFencesForTests()
 }

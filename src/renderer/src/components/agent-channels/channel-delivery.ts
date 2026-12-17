@@ -1,3 +1,6 @@
+import { isChannelDraftCheckpointed } from '../native-chat/drafts/native-chat-channel-draft'
+import { channelDraftScopeKey } from '../native-chat/drafts/native-chat-draft-scope'
+import { nativeChatComposerDraftWriteSettled } from '../native-chat/drafts/native-chat-composer-draft-persistence'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
@@ -100,7 +103,7 @@ async function checkMember(
         !queues &&
         ((status.status !== null && status.status !== 'idle') ||
           status.awaitsAnswer ||
-          getStructuredAgentSessionPendingSends(member.sessionId).some(
+          getStructuredAgentSessionPendingSends(member.sessionId, target).some(
             (pending) => pending.clientMessageId !== clientMessageId
           ))
       ) {
@@ -148,8 +151,46 @@ export async function sendChannelDraft(id: string, draft: ChannelDraft) {
     })
     return
   }
-  let sending = { text, recipients, references, sending: true }
+  const sending = { text, recipients, references, sending: true }
   appStoreActions.setChannelDraft(id, sending)
+  const scope = channelDraftScopeKey(id)
+  const fail = (error: string) => {
+    if (useAppStore.getState().channelDrafts[id] === sending) {
+      appStoreActions.setChannelDraft(id, { text, recipients, references, error })
+    }
+  }
+  const notSaved = () =>
+    fail(translate('channels.notSaved', 'Could not confirm the saved draft. Nothing was sent.'))
+  if (!navigator.locks) {
+    notSaved()
+    return
+  }
+  // Do not queue a second window's send behind this one, even if only part of it lands.
+  await navigator.locks.request(`orca-send:${scope}`, { ifAvailable: true }, async (lock) => {
+    if (!lock) {
+      fail(translate('channels.alreadySending', 'Another window is sending this draft.'))
+      return
+    }
+    if (!(await nativeChatComposerDraftWriteSettled(scope))) {
+      notSaved()
+      return
+    }
+    if (!(await isChannelDraftCheckpointed(scope, sending).catch(() => false))) {
+      await nativeChatComposerDraftWriteSettled(scope)
+      notSaved()
+      return
+    }
+    if (useAppStore.getState().channelDrafts[id] !== sending) {
+      return
+    }
+    await deliverChannelDraft(id, sending)
+    await nativeChatComposerDraftWriteSettled(scope)
+  })
+}
+
+async function deliverChannelDraft(id: string, sending: ChannelDraft) {
+  const { text, recipients, references } = sending
+  const peers = references ?? []
   const [targets, routes] = await Promise.all([
     Promise.all(
       recipients.map((member) => checkMember(id, member, 'recipient').catch(unavailable))

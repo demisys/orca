@@ -30,6 +30,8 @@ export type UnconfirmedDraftChange = {
 }
 
 export const records = new Map<string, DraftRecord>()
+// Channel edits and receipts both compare against the last committed row, not the live editor.
+export const confirmedChannelDrafts = new Map<string, StoredNativeChatComposerDraft>()
 export type NativeChatDraftPosition = (
   | { at: 'start' | 'end' }
   | { at: 'selection'; from: number; to: number }
@@ -188,6 +190,7 @@ export function clearDraftMemoryForTests(): void {
     retireNativeChatDraftPosition(draft)
   }
   records.clear()
+  confirmedChannelDrafts.clear()
   dirtyScopes.clear()
   unconfirmed.clear()
   deferredRemovals.clear()

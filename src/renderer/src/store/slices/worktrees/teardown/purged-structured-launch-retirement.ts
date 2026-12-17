@@ -21,6 +21,7 @@ import { retireStructuredAgentSessionReadOwner } from '@/components/native-chat/
 import { clearWebSessionFocusIntentIfMatches } from '@/runtime/web-session-tabs-sync/navigation/web-session-focus-intent'
 import {
   structuredAgentSessionFocusOwner,
+  structuredAgentSessionOwnerForTab,
   structuredAgentSessionTargetForTab,
   structuredAgentSessionTargetForHost
 } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -62,7 +63,7 @@ export function retirePurgedTabLaunches(
     const target = structuredAgentSessionTargetForHost(owner)
     if (owner && target && shouldRetainStructuredAgentSessionLaunchTab(worktreeId, tab.entityId)) {
       markStructuredAgentSessionLaunchCancelledSilently(worktreeId, tab.entityId, owner)
-      discardStructuredAgentSessionChatSends(tab.entityId)
+      discardStructuredAgentSessionChatSends(tab.entityId, target)
       clearWebSessionFocusIntentIfMatches(
         structuredAgentSessionFocusOwner(target),
         worktreeId,
@@ -90,7 +91,7 @@ export function cancelStructuredLaunchesForWorktrees(
         launch.intent.sessionId,
         launch.intent.executionHostId
       )
-      discardStructuredAgentSessionChatSends(launch.intent.sessionId)
+      discardStructuredAgentSessionChatSends(launch.intent.sessionId, launch.intent.target)
       retireStructuredAgentSessionReadOwner(launch.intent.sessionId, launch.intent.target)
       clearWebSessionFocusIntentIfMatches(
         structuredAgentSessionFocusOwner(launch.intent.target),
@@ -123,10 +124,9 @@ export function cancelStructuredLaunchesForWorktrees(
   return cancelledSessionIds
 }
 
-/** Releases purged chats' recorded send echoes once the purge's resulting tabs show the chat nowhere. Echoes are
- *  keyed by session alone, so a tab left on another workspace or host still draws them. */
+/** Release recorded echoes only after the last tab for this session on this host is gone. */
 export function releasePurgedChatSendEchoes(
-  before: Readonly<Record<string, readonly Tab[]>>,
+  before: AppState,
   after: Readonly<Record<string, Tab[]>> | undefined,
   worktreeIds: Iterable<string>
 ): void {
@@ -135,13 +135,19 @@ export function releasePurgedChatSendEchoes(
   }
   for (const worktreeId of worktreeIds) {
     const kept = new Set((after[worktreeId] ?? []).map((tab) => tab.id))
-    for (const tab of before[worktreeId] ?? []) {
+    for (const tab of before.unifiedTabsByWorktree[worktreeId] ?? []) {
+      if (tab.contentType !== 'agent-session' || kept.has(tab.id)) {
+        continue
+      }
+      const owner = structuredAgentSessionOwnerForTab(before, tab)
+      const showing = chatTabsShowingConversation(after, chatPaneKey(tab.entityId))
       if (
-        tab.contentType === 'agent-session' &&
-        !kept.has(tab.id) &&
-        chatTabsShowingConversation(after, chatPaneKey(tab.entityId))[Symbol.iterator]().next().done
+        ![...showing].some((other) => structuredAgentSessionOwnerForTab(before, other) === owner)
       ) {
-        releaseRecordedStructuredAgentSessionSends(tab.entityId)
+        releaseRecordedStructuredAgentSessionSends({
+          sessionId: tab.entityId,
+          target: structuredAgentSessionTargetForHost(owner)
+        })
       }
     }
   }

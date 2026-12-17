@@ -38,6 +38,7 @@ export type StructuredAgentSessionAttachmentPreparation = (
 ) => Promise<{ text: string; attachments?: readonly StructuredAgentSessionAttachment[] }>
 
 export type StructuredAgentSessionSendInput = {
+  target?: RuntimeClientTarget
   sessionId: string
   prepareAttachments?: StructuredAgentSessionAttachmentPreparation
   text: string
@@ -115,13 +116,14 @@ export type StructuredAgentSessionCreateSend = StructuredAgentSessionSent & {
 export function takeStructuredAgentSessionSendSlot(
   input: StructuredAgentSessionSendInput
 ): StructuredAgentSessionPendingSend | null {
-  if (structuredAgentSessionSendsHeld(input.sessionId)) {
+  if (structuredAgentSessionSendsHeld(input)) {
     return null
   }
   const attachments = input.attachments ?? []
   const entry: StructuredAgentSessionPendingSend = {
     clientMessageId: createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
+    target: input.target,
     body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
@@ -147,8 +149,8 @@ export function takeStructuredAgentSessionSendSlot(
   if (input.uploadState !== undefined) {
     installStructuredAgentSessionUploadTeardown()
   }
-  publishStructuredAgentSessionSends(input.sessionId, {
-    entries: [...getStructuredAgentSessionPendingSends(input.sessionId), entry],
+  publishStructuredAgentSessionSends(input, {
+    entries: [...getStructuredAgentSessionPendingSends(input.sessionId, input.target), entry],
     // The notice explains text given back to this chat's composer; only its own sends replace it.
     ...(input.callerKeepsText ? {} : { notice: null })
   })

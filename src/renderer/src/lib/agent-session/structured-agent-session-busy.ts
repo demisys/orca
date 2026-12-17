@@ -64,7 +64,7 @@ export function admitStructuredAgentSession(
       launch === 'pending' ||
       (launch === 'visibility-unknown' &&
         !structuredAgentSessionLaunchHasRetainedInput(workspaceId, tab.entityId)) ||
-      getStructuredAgentSessionPendingSends(tab.entityId).some(
+      getStructuredAgentSessionPendingSends(tab.entityId, target).some(
         (entry) => entry.phase === 'sending'
       ) ||
       summary?.hostExecutionPhase === 'starting' ||

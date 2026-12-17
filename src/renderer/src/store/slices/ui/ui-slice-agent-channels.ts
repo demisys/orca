@@ -1,3 +1,4 @@
+import { matchesChannelInput } from '@/components/native-chat/drafts/native-chat-channel-draft'
 import {
   addressKey,
   isAgentChannel,
@@ -7,7 +8,6 @@ import {
   type ChannelMember
 } from '../../../../../shared/agent-session/agent-channels'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
-import { applyChannelReceipt } from '@/components/native-chat/drafts/native-chat-channel-receipt'
 import { channelDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatComposerDraft,
@@ -131,10 +131,13 @@ export function createChannelActions(set: UISliceSet, get: UISliceGet): ChannelS
       const scope = channelDraftScopeKey(id)
       set({ channelDrafts: { ...state.channelDrafts, [id]: draft } })
       if (previous?.sending && (draft.sending || draft.error || draft.notice)) {
-        if (!applyChannelReceipt(scope, previous, draft.recipients)) {
+        if (!matchesChannelInput(scope, previous)) {
           restoreChannelDraft(id)
+          return
         }
-        return
+        if (draft.recipients === previous.recipients) {
+          return
+        }
       }
       updateNativeChatComposerDraft(
         scope,

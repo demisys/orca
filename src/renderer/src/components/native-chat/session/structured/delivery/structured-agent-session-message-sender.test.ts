@@ -398,12 +398,15 @@ describe('structured agent session message sender', () => {
   it('gives back silently, and never sends, one a Stop finds still being readied', async () => {
     deferredCalls()
     mocks.compatible.mockImplementationOnce(() => new Promise<void>(() => {}))
-    const a = send('a', { target: { kind: 'environment', environmentId: 'env-1' } })
+    const target = { kind: 'environment', environmentId: 'env-1' } as const
+    const a = send('a', { target })
     await flush()
     stopStructuredAgentSessionSends(SESSION)
+    expect(getStructuredAgentSessionPendingSends(SESSION, target)).toHaveLength(1)
+    stopStructuredAgentSessionSends({ sessionId: SESSION, target })
     expect(await a.outcome).toBe('returned')
     expect(mocks.handBack).toHaveBeenCalledTimes(1)
-    expect(getStructuredAgentSessionSendNotice(SESSION)).toBeNull()
+    expect(getStructuredAgentSessionSendNotice({ sessionId: SESSION, target })).toBeNull()
     await vi.advanceTimersByTimeAsync(STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS)
     expect(sendCalls()).toBe(0)
   })
