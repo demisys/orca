@@ -156,6 +156,7 @@ export type PersistedUIState = {
   workspaceBoardOpacity?: number
   workspaceBoardColumnWidth?: number
   agentChannels?: AgentChannel[]
+  agentChannelReadStamps?: Record<string, Record<string, string>>
   /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
   sidebarProjectsFirst?: boolean

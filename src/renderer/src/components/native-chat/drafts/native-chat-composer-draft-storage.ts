@@ -1,5 +1,9 @@
 // Use IndexedDB so drafts do not compete with settings for localStorage quota.
 
+import {
+  isChannelRecipientList,
+  type ChannelMember
+} from '../../../../../shared/agent-session/agent-channels'
 import type { JSONContent } from '@tiptap/react'
 import {
   parseExecutionHostId,
@@ -33,6 +37,8 @@ export type NativeChatComposerDraft = {
   readonly document?: JSONContent
   readonly images: readonly NativeChatComposerDraftImage[]
   readonly targetSelection?: NativeChatComposerTargetSelection
+  /** A restored channel draft must not follow an alias to a replacement chat. */
+  readonly channelRecipients?: ChannelMember[]
 }
 
 /** The workspace whose chat the draft was written in; its removal deletes the draft. */
@@ -214,6 +220,9 @@ export function parseStoredNativeChatComposerDraft(
     images: images.flatMap((image) => parseImage(image) ?? []),
     savedAt,
     ...(owner ? { owner } : {}),
+    ...(isChannelRecipientList(value.channelRecipients)
+      ? { channelRecipients: value.channelRecipients }
+      : {}),
     ...(targetSelection ? { targetSelection } : {})
   }
 }
@@ -246,6 +255,7 @@ export type NativeChatComposerDraftChange = {
   images?: readonly NativeChatComposerDraftImage[]
   /** Present, even as undefined, to replace the picked agent. */
   targetSelection?: NativeChatComposerTargetSelection
+  channelRecipients?: ChannelMember[]
   /** Text shown but never saved while the draft still holds exactly it. */
   unsavedText?: string
   /** A new draft's owner when its chat may no longer be open to name it: the one it was begun in. */

@@ -1,4 +1,4 @@
-import { isAgentChannel } from '../../../../../shared/agent-session/agent-channels'
+import { hydrateAgentChannels } from './ui-slice-agent-channels'
 import { normalizeStatusBarUsageFormat } from '../../../../../shared/status-bar/status-bar-usage-format'
 import type { UISlice, UISliceGet, UISliceSet } from './ui-slice-contract'
 import type { AppState } from '../../types'
@@ -238,9 +238,7 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
           localBaseRefSuggestionFirstSkipped: ui.localBaseRefSuggestionFirstSkipped !== false,
           ...hydrateOneShotNoticesSeen(ui),
           ...hydrateWslMovedSection(ui),
-          agentChannels: Array.isArray(ui.agentChannels)
-            ? ui.agentChannels.filter(isAgentChannel)
-            : [],
+          ...hydrateAgentChannels(ui),
           ...hydrateReadAndBotState(ui, s.botItemActivityMarks, s.activityMarkSeeds),
           workspaceCleanupDismissals: sanitizeWorkspaceCleanupDismissals(
             ui.workspaceCleanup?.dismissals

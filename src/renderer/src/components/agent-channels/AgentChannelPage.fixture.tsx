@@ -1,6 +1,8 @@
+import { appStoreActions } from '@/store/actions'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
+import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentChannel } from '../../../../shared/agent-session/agent-channels'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
@@ -130,7 +132,7 @@ function history(params: unknown) {
   const index = sessions.findIndex((s) => s.sessionId === sessionId)
   const agent = agents[index]
   const messages = [agent.prompt, agent.reply].filter(Boolean).map((text, i) => ({
-    itemId: `item-${i}`,
+    itemId: i ? 'answer' : agentJournalSubmissionKey('prompt'),
     sequence: i * 2 + 1,
     turnScope: { kind: 'turn', turnItemId: 'turn' },
     revision: 1,
@@ -148,7 +150,7 @@ function history(params: unknown) {
       body: {
         kind: 'turn',
         turnId: 'turn',
-        userItemId: 'item-0',
+        userItemId: messages[0].itemId,
         state: agent.reply ? 'completed' : 'running',
         contextUsage:
           agent.harness === 'claude' && agent.reply
@@ -176,7 +178,13 @@ function history(params: unknown) {
     fence: 1,
     direction: 'tail',
     items,
-    submissions: [],
+    submissions: [
+      {
+        clientMessageId: 'prompt',
+        dispatchState: 'accepted',
+        options: { model: agent.model, effort: agent.effort }
+      }
+    ],
     removedItemIds: [],
     window: { oldest: cursor, newest: cursor, nextCursor: cursor },
     liveCursor: cursor,
@@ -194,12 +202,6 @@ function preview(width: number, sidebar: boolean) {
         channel,
         { id: 'auth', name: 'Authentication', members: [channel.members[0]] }
       ],
-      channelDrafts: {
-        mobile: {
-          recipients: [channel.members[0]],
-          text: 'Fix both issues and run another review.'
-        }
-      },
       worktreesByRepo: Object.fromEntries(
         channel.members.map((m, i) => [
           m.alias,
@@ -219,6 +221,10 @@ function preview(width: number, sidebar: boolean) {
       unifiedTabsByWorktree: Object.fromEntries(tabs.map((tab) => [tab.worktreeId, [tab]]))
     },
     setup: () => {
+      appStoreActions.setChannelDraft(channel.id, {
+        recipients: [channel.members[0]],
+        text: 'Fix both issues and run another review.'
+      })
       installFixtureTeammates([], {
         'agentSession.hold': () => ({ ok: true }),
         'agentSession.release': () => ({ ok: true }),

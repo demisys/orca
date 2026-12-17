@@ -3,6 +3,9 @@ import { ArrowUp, AtSign, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useImeEnterGestureOwnership } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { useLatestHandler } from '@/lib/use-latest-handler'
+import { channelDraftScopeKey } from '../native-chat/drafts/native-chat-draft-scope'
+import { NativeChatComposerDraftNotSavedIcon } from '../native-chat/drafts/NativeChatComposerDraftNotSavedIcon'
+import { useNativeChatComposerDraftUnsaved } from '../native-chat/drafts/use-native-chat-draft-unsaved'
 import { NativeChatPromptEditor } from '../native-chat/composer/editor/NativeChatPromptEditor'
 import type { NativeChatComposerInput } from '../native-chat/composer/editor/native-chat-composer-input'
 import { useNativeChatComposerDrawers } from '../native-chat/composer/editor/use-native-chat-composer-drawers'
@@ -33,6 +36,13 @@ import type { useChannelStatuses } from './channel-status'
 
 function noop(): void {}
 
+// Apply restored drafts and recipient edits without moving focus or resetting the caret on each key.
+function syncChannelEditor(input: NativeChatComposerInput | null, text: string) {
+  if (input && input.value !== text) {
+    input.value = text
+  }
+}
+
 const emptyDraft: ChannelDraft = { text: '', recipients: [] }
 
 export function ChannelComposer({
@@ -47,12 +57,15 @@ export function ChannelComposer({
   input: RefObject<NativeChatComposerInput | null>
 }) {
   const t = useTranslate()
+  const draftScopeKey = channelDraftScopeKey(channel.id)
+  const unsaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
+  useLayoutEffect(() => appStoreActions.watchChannelDraft(channel.id), [channel.id])
   const draft = useAppStoreEntry('channelDrafts', channel.id) ?? emptyDraft
   const { recipients, text, sending, error, notice } = draft
   const ime = useImeEnterGestureOwnership()
   const menu = useRef<HTMLDivElement>(null)
   const drawers = useNativeChatComposerDrawers({
-    draftScopeKey: `channel:${channel.id}`,
+    draftScopeKey,
     inputRef: input,
     dockTabId: undefined,
     disabled: !!sending,
@@ -101,10 +114,9 @@ export function ChannelComposer({
     finishComposition()
     setChoosing(false)
   })
-  // Mention prefixes become recipients outside the editor; delivery can also clear the draft.
   useLayoutEffect(() => {
-    if (input.current && !ime.isComposing() && input.current.value !== draft.text) {
-      input.current.value = draft.text
+    if (!ime.isComposing()) {
+      syncChannelEditor(input.current, draft.text)
     }
   }, [draft, ime, input])
   function remove(member: ChannelMember) {
@@ -273,6 +285,7 @@ export function ChannelComposer({
                 {drawers.actions.onCompose && (
                   <NativeChatComposeButton onCompose={drawers.actions.onCompose} />
                 )}
+                <NativeChatComposerDraftNotSavedIcon shown={unsaved} />
                 <div role="status" className="min-w-0 flex-1 text-xs text-muted-foreground">
                   {error ??
                     (sending

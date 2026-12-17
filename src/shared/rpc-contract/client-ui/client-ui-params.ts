@@ -202,6 +202,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       workspaceBoardOpacity: z.number().finite().optional(),
       workspaceBoardColumnWidth: z.number().finite().optional(),
       agentChannels: z.array(z.custom<AgentChannel>(isAgentChannel)).optional(),
+      agentChannelReadStamps: z.record(z.string(), z.record(z.string(), z.string())).optional(),
       sidebarBotsHeight: z.number().finite().nullable().optional(),
       sidebarProjectsFirst: z.boolean().optional(),
       syncTaskStatusFromWorkspaceBoard: z.boolean().optional(),

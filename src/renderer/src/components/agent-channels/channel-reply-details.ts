@@ -1,7 +1,6 @@
 import type {
   AgentSessionHistoryPage,
-  AgentSessionOptionChoice,
-  AgentSessionStatusSummary
+  AgentSessionOptionChoice
 } from '../../../../shared/agent-session/agent-session-wire'
 import { selectStructuredAgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import type { AgentJournalTurnLifecycle } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -23,11 +22,9 @@ export type ReplyDetails = {
   usage?: NativeChatContextUsageSummary
 }
 
-type Session = Pick<AgentSessionStatusSummary, 'agent' | 'model' | 'fallbackModel' | 'effort'>
-
 export function channelReplyDetails(
   page: AgentSessionHistoryPage,
-  session: Session,
+  sessionAgent: string,
   lastReplyId: string
 ) {
   const { items, submissions, latestTurn } = page
@@ -36,7 +33,7 @@ export function channelReplyDetails(
     submissions.map((send) => [agentJournalSubmissionKey(send.clientMessageId), send.options])
   )
   const turns = new Map<string, { agent: string; index: number; turn: AgentJournalTurnLifecycle }>()
-  let agent = session.agent
+  let agent = sessionAgent
   let newest = latestTurn?.itemId
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index]
@@ -55,25 +52,17 @@ export function channelReplyDetails(
 
   return (id: string, options?: AgentSessionOptionsResult): ReplyDetails => {
     const row = turns.get(id)
-    const harness = row?.agent ?? session.agent
+    const harness = row?.agent ?? sessionAgent
     const turn = row?.turn ?? (latestTurn?.itemId === id ? latestTurn.turn : undefined)
     const used = turn?.contextUsage?.used
     // A positional transcript anchor can belong to a previous turn, even a different harness.
     const opener = turn?.userItemId ? (anchors.get(id) ?? turn.userItemId) : id
     const sent = selections.get(opener)
-    const latest = (newest ?? lastReplyId) === id && harness === session.agent
-    const current = latest ? options?.current : undefined
-    const model =
-      (used?.kind === 'report' ? used.model : undefined) ??
-      sent?.model ??
-      (latest
-        ? (current?.fallbackModel ?? session.fallbackModel ?? current?.model ?? session.model)
-        : undefined)
-    const effort =
-      sent?.effort ??
-      (latest ? (current?.reportedEffort ?? current?.effort ?? session.effort) : undefined)
+    const latest = (newest ?? lastReplyId) === id && harness === sessionAgent
+    const model = (used?.kind === 'report' ? used.model : undefined) ?? sent?.model
+    const effort = sent?.effort
     const listed =
-      harness === session.agent ? options?.models.find((m) => m.id === model) : undefined
+      harness === sessionAgent ? options?.models.find((m) => m.id === model) : undefined
     const history = latest ? items : row && used ? items.slice(0, row.index + 1) : undefined
     const usage =
       history &&

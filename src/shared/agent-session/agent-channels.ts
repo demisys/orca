@@ -46,19 +46,24 @@ function isMember(member: unknown): member is ChannelMember {
   )
 }
 
+export function isChannelRecipientList(members: unknown): members is ChannelMember[] {
+  return (
+    Array.isArray(members) &&
+    members.every(isMember) &&
+    new Set(members.map(addressKey)).size === members.length
+  )
+}
+
 export function isAgentChannel(channel: unknown): channel is AgentChannel {
   if (!record(channel)) {
     return false
   }
-  const members = channel.members
   return (
     typeof channel.id === 'string' &&
     !!channel.id &&
     typeof channel.name === 'string' &&
     !!channel.name.trim() &&
-    Array.isArray(members) &&
-    members.every(isMember) &&
-    new Set(members.map(addressKey)).size === members.length &&
-    new Set(members.map((m) => m.alias.toLowerCase())).size === members.length
+    isChannelRecipientList(channel.members) &&
+    new Set(channel.members.map((m) => m.alias.toLowerCase())).size === channel.members.length
   )
 }

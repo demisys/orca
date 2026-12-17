@@ -26,6 +26,7 @@ import {
 export type ChannelWorkspace = Pick<ChannelAddress, 'worktreeId' | 'executionHostId'> & {
   label: string
   path: string
+  repoId?: string
 }
 export type ChannelChat = ChannelAddress & { tab: StructuredAgentSessionTab; label: string }
 
@@ -82,7 +83,8 @@ export function channelWorkspaces(state: WorkspaceState): Map<string, ChannelWor
     worktreeId: string,
     executionHostId: ExecutionHostId | null,
     name: string,
-    path: string
+    path: string,
+    repoId?: string
   ) {
     if (!executionHostId || !structuredAgentSessionTargetForHost(executionHostId)) {
       return
@@ -97,6 +99,7 @@ export function channelWorkspaces(state: WorkspaceState): Map<string, ChannelWor
       worktreeId,
       executionHostId,
       path,
+      repoId,
       label: hostLabel ? `${name} · ${hostLabel}` : name
     }
     workspaces.set(workspaceKey(workspace), workspace)
@@ -121,7 +124,7 @@ export function channelWorkspaces(state: WorkspaceState): Map<string, ChannelWor
         tree.branch.replace(/^refs\/heads\//, ''),
         review
       ].filter(Boolean)
-      add(tree.id, host, [...new Set(parts)].join(' · ') || tree.path, tree.path)
+      add(tree.id, host, [...new Set(parts)].join(' · ') || tree.path, tree.path, tree.repoId)
     }
   }
   for (const folder of selectFolderWorkspaces(state)) {

@@ -22,9 +22,10 @@ import {
   type ChannelMember
 } from '../../../../shared/agent-session/agent-channels'
 import { cn } from '@/lib/class-names'
+import { NativeChatTypedByTag, useOtherPersonTypist } from '../native-chat/NativeChatTypedByTag'
 import { ChannelReplyDetails } from './ChannelReplyDetails'
 import type { ChannelChat } from './channel-catalog'
-import { isUnread, markChannelRead } from './channel-status'
+import { markChannelRead } from './channel-status'
 import { historyRevision, type ChannelHistory, type ChannelMessage } from './channel-history'
 
 const messageTime = { hour: '2-digit', minute: '2-digit' } as const
@@ -32,6 +33,7 @@ const messageDateTime = { dateStyle: 'medium', timeStyle: 'short' } as const
 
 export type MemberActivity = {
   member: ChannelMember
+  unread: boolean
   chat?: ChannelChat
   status?: AgentSessionStatusSummary
   history?: ChannelHistory
@@ -101,7 +103,7 @@ export function MemberStrip({
   const t = useTranslate()
   return (
     <div className="scrollbar-sleek flex shrink-0 gap-1 overflow-x-auto border-b px-2 py-1.5">
-      {rows.map(({ member, status, chat }) => {
+      {rows.map(({ member, status, chat, unread }) => {
         const { Icon, label, needsInput } = activity(status, t)
         return (
           <button
@@ -131,9 +133,7 @@ export function MemberStrip({
                 {label}
               </span>
             </span>
-            {isUnread(member, status) && (
-              <span className="size-1.5 shrink-0 rounded-full bg-primary" />
-            )}
+            {unread && <span className="size-1.5 shrink-0 rounded-full bg-primary" />}
           </button>
         )
       })}
@@ -185,8 +185,9 @@ function Message({
   onExpand: () => void
 } & MemberActions) {
   const t = useTranslate()
-  const { member, chat, status } = row
-  const own = message.kind === 'user'
+  const { member, chat, status, unread } = row
+  const user = message.kind === 'user'
+  const typist = useOtherPersonTypist(message.typist)
   const { Icon, label, needsInput } = activity(status, t)
   const showAttention = needsInput && (overview || message.kind === 'attention')
   const blocked = showAttention && status?.status === 'attention'
@@ -194,8 +195,9 @@ function Message({
   return (
     <article className="group min-w-0 py-3">
       <div className="mb-1 flex items-baseline gap-2 text-xs text-muted-foreground">
+        {typist && <NativeChatTypedByTag typist={typist} />}
         <span className="max-w-[60%] shrink-0 truncate text-sm font-semibold text-foreground">
-          {own && `${t('channels.you', 'You')} → `}@{member.alias}
+          {user && (typist ? '→ ' : `${t('channels.you', 'You')} → `)}@{member.alias}
         </span>
         <span className="flex-1 truncate" title={chat?.label}>
           {chat?.label ?? member.worktreeId}
@@ -236,9 +238,8 @@ function Message({
             <Icon className={cn('size-3.5', showAttention && 'text-agent-question')} />
             {label}
           </span>
-          {isUnread(member, status) && (
+          {unread && (
             <span className="font-semibold text-foreground">
-              {' '}
               · {t('channels.unread', 'Unread')}
             </span>
           )}
@@ -247,7 +248,7 @@ function Message({
       <div className={cn(message.kind === 'failure' && 'text-destructive')}>
         <Preview text={message.text} onExpand={onExpand} />
       </div>
-      {!own && chat && status && (
+      {!user && chat && status && (
         <div className="mt-1 flex flex-wrap items-center gap-1">
           {!blocked && (
             <Button size="xs" variant="ghost-muted" onClick={() => onReply(member)}>
@@ -272,9 +273,6 @@ function activityMessages(row: MemberActivity, overview: boolean, t: Translate):
   const messages = status ? [...(history?.messages ?? [])] : []
   const time = status?.statusStartedAt ?? status?.updatedAt ?? 0
   const last = messages.at(-1)
-  if (!messages.length && status?.latestPrompt) {
-    messages.push({ id: 'prompt', kind: 'user', time, text: status.latestPrompt })
-  }
   if (!last && status?.status === 'idle' && status.lastAssistantMessage) {
     messages.push({ id: 'result', kind: 'assistant', time, text: status.lastAssistantMessage })
   }
@@ -362,7 +360,10 @@ export function ChannelActivity({
           channel.id,
           rows.filter(
             (r) =>
-              r.status && r.history?.revision === historyRevision(r.status) && !r.history.failed
+              r.unread &&
+              r.status &&
+              r.history?.revision === historyRevision(r.status) &&
+              !r.history.failed
           )
         )
       }

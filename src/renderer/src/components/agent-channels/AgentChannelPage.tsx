@@ -25,14 +25,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   addressKey,
   type AgentChannel,
   type ChannelMember
 } from '../../../../shared/agent-session/agent-channels'
 import { useChannelCatalog } from './channel-catalog'
-import { useChannelStatuses, markChannelRead } from './channel-status'
+import { useChannelStatuses, markChannelRead, isUnread } from './channel-status'
 import { ChannelHistoryReader, type ChannelHistory } from './channel-history'
 import { ChannelMemberDialog } from './ChannelMemberDialog'
 import { ChannelActivity, MemberStrip } from './ChannelActivity'
@@ -151,6 +151,7 @@ function Channel({ channel }: { channel: AgentChannel }) {
   const appearance = useNativeChatStoreAppearanceStyle()
   const catalog = useChannelCatalog()
   const statuses = useChannelStatuses(channel.members)
+  const stamps = useAppStoreEntry('agentChannelReadStamps', channel.id)
   const [overview, setOverview] = useState(false)
   const [adding, setAdding] = useState(false)
   const [thread, setThread] = useState<string | null>(null)
@@ -163,13 +164,20 @@ function Channel({ channel }: { channel: AgentChannel }) {
       channel.members.map((member) => {
         const key = addressKey(member)
         const chat = catalog.chats.get(key)
-        return { member, chat, status: chat ? statuses.get(key) : undefined, history: history[key] }
+        const status = chat ? statuses.get(key) : undefined
+        return {
+          member,
+          chat,
+          status,
+          history: history[key],
+          unread: isUnread(member, status, stamps)
+        }
       }),
-    [channel.members, catalog.chats, statuses, history]
+    [channel.members, catalog.chats, statuses, history, stamps]
   )
   const active = rows.find((r) => addressKey(r.member) === thread)
   const actions = {
-    onReply(member: ChannelMember) {
+    onReply: (member: ChannelMember) => {
       const draft = useAppStore.getState().channelDrafts[channel.id]
       if (draft?.sending) {
         return
@@ -177,7 +185,7 @@ function Channel({ channel }: { channel: AgentChannel }) {
       appStoreActions.setChannelDraft(channel.id, { text: draft?.text ?? '', recipients: [member] })
       input.current?.focus()
     },
-    async onRemove(member: ChannelMember) {
+    onRemove: async (member: ChannelMember) => {
       const title = t('channels.remove', 'Remove @{{name}}', { name: member.alias })
       const confirmed = await confirm({
         title,
@@ -205,7 +213,7 @@ function Channel({ channel }: { channel: AgentChannel }) {
         })
       }
     },
-    onOpen(member: ChannelMember) {
+    onOpen: (member: ChannelMember) => {
       setThread(addressKey(member))
       markChannelRead(
         channel.id,

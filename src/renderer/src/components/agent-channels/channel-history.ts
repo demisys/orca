@@ -11,6 +11,11 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import {
+  personTypistOf,
+  type PersonTypist
+} from '../../../../shared/agent-session/journal/agent-journal-typed-by'
+import { agentJournalCardReturnedItemIds } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { channelReplyDetails, type ReplyDetails } from './channel-reply-details'
 import { readStamp } from './channel-status'
 
@@ -19,12 +24,18 @@ export type ChannelMessage = {
   time: number
   kind: 'user' | 'assistant' | 'failure' | 'attention'
   text: string
+  typist?: PersonTypist
   turnId?: string
   reply?: ReplyDetails
 }
 export type ChannelHistory = { revision: string; messages: ChannelMessage[]; failed?: boolean }
 
-function channelMessages({ items, latestTurn }: AgentSessionHistoryPage): ChannelMessage[] {
+function channelMessages({
+  items,
+  submissions,
+  latestTurn
+}: AgentSessionHistoryPage): ChannelMessage[] {
+  const returned = agentJournalCardReturnedItemIds(submissions)
   const turns = new Map<string, ChannelMessage>()
   const messages: ChannelMessage[] = []
   const running = new Set<string>()
@@ -40,7 +51,7 @@ function channelMessages({ items, latestTurn }: AgentSessionHistoryPage): Channe
     }
   }
   for (const item of items) {
-    if (!isRootAgentJournalItem(item)) {
+    if (!isRootAgentJournalItem(item) || returned.has(item.itemId)) {
       continue
     }
     const { itemId, body, observedAt, turnScope } = item
@@ -64,7 +75,13 @@ function channelMessages({ items, latestTurn }: AgentSessionHistoryPage): Channe
     }
     if (body.role === 'user') {
       fallback = itemId
-      messages.push({ id: itemId, time: observedAt, kind: 'user', text })
+      messages.push({
+        id: itemId,
+        time: observedAt,
+        kind: 'user',
+        text,
+        typist: personTypistOf(body.typedBy)
+      })
     } else if (body.role === 'assistant') {
       const turn = turnScope?.kind === 'turn' ? turnScope.turnItemId : fallback
       if (!running.has(turn)) {
@@ -100,7 +117,7 @@ export function ChannelHistoryReader({
   const { executionHostId, sessionId } = member
   const key = addressKey(member)
   const revision = historyRevision(status)
-  const { agent, model, fallbackModel, effort } = status
+  const { agent } = status
   useEffect(() => {
     const target = structuredAgentSessionTargetForHost(executionHostId)
     if (!target) {
@@ -128,11 +145,7 @@ export function ChannelHistoryReader({
           publish({ revision, messages })
           return
         }
-        const details = channelReplyDetails(
-          page,
-          { agent, model, fallbackModel, effort },
-          lastReplyId
-        )
+        const details = channelReplyDetails(page, agent, lastReplyId)
         function showReplies(options?: AgentSessionOptionsResult) {
           publish({
             revision,
@@ -159,6 +172,6 @@ export function ChannelHistoryReader({
       })
       .catch(() => publish({ revision, messages: [], failed: true }))
     return () => abort.abort()
-  }, [executionHostId, sessionId, key, revision, setHistory, agent, model, fallbackModel, effort])
+  }, [executionHostId, sessionId, key, revision, setHistory, agent])
   return null
 }

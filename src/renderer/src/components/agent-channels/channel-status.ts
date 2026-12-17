@@ -42,36 +42,29 @@ export function readStamp(status?: AgentSessionStatusSummary): string | undefine
   ].join(':')
 }
 
-export function isUnread(member: ChannelMember, status?: AgentSessionStatusSummary): boolean {
+export function isUnread(
+  member: ChannelMember,
+  status: AgentSessionStatusSummary | undefined,
+  stamps: Record<string, string> | undefined
+): boolean {
   const stamp = readStamp(status)
-  return !!stamp && member.readStamp !== stamp
+  return !!stamp && (stamps?.[addressKey(member)] ?? member.readStamp) !== stamp
 }
 
 export function markChannelRead(
   id: string,
   rows: { member: ChannelMember; status?: AgentSessionStatusSummary }[]
 ) {
-  const stamps = new Map(
-    rows
-      .filter((r) => isUnread(r.member, r.status))
-      .map((r) => [addressKey(r.member), readStamp(r.status)])
-  )
-  if (!stamps.size) {
-    return
+  const stamps = new Map<string, string>()
+  for (const { member, status } of rows) {
+    const stamp = readStamp(status)
+    if (stamp) {
+      stamps.set(addressKey(member), stamp)
+    }
   }
-  appStoreActions.updateAgentChannels((channels) =>
-    channels.map((c) =>
-      c.id !== id
-        ? c
-        : {
-            ...c,
-            members: c.members.map((m) => {
-              const stamp = stamps.get(addressKey(m))
-              return stamp ? { ...m, readStamp: stamp } : m
-            })
-          }
-    )
-  )
+  if (stamps.size) {
+    appStoreActions.recordChannelReads(id, stamps)
+  }
 }
 
 function channelFeed(members: ChannelMember[]) {

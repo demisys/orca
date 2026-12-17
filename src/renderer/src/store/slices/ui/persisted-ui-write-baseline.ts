@@ -5,6 +5,7 @@ import { persistedUIValuesEqual } from '../../../../../shared/collections/persis
 /** Capture hydrated baseline and persist only locally changed fields: shared desktop/web/mobile UI snapshots otherwise overwrite peers’ disjoint updates (STA-5781). */
 export type PersistedUIWriteBaseline = {
   agentChannels?: PersistedUIState['agentChannels']
+  agentChannelReadStamps?: PersistedUIState['agentChannelReadStamps']
   gitGraphFiltersByWorktree?: PersistedUIState['gitGraphFiltersByWorktree']
   sidebarWidth: number
   sidebarOpen: boolean
@@ -43,6 +44,7 @@ export type PersistedUIWriteBaseline = {
 // Require exhaustive Record coverage; keyof arrays validate members but silently omit new fields, losing persistence (ui-state-schema-parity.ts).
 const PERSISTED_UI_WRITE_BASELINE_FIELD_SET = {
   agentChannels: true,
+  agentChannelReadStamps: true,
   gitGraphFiltersByWorktree: true,
   sidebarWidth: true,
   sidebarOpen: true,
@@ -150,7 +152,11 @@ function stringArrayEqual(a: readonly string[], b: readonly string[]): boolean {
 
 /** Compares collection fields by value so hydration does not produce redundant persistence writes from new identities. */
 function writeFieldEqual(field: keyof PersistedUIWriteBaseline, a: unknown, b: unknown): boolean {
-  if (field === 'gitGraphFiltersByWorktree' || field === 'agentChannels') {
+  if (
+    field === 'gitGraphFiltersByWorktree' ||
+    field === 'agentChannels' ||
+    field === 'agentChannelReadStamps'
+  ) {
     // Same equality as hydration, so a key-order-only difference is never unsaved.
     return persistedUIValuesEqual(a, b)
   }

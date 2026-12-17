@@ -2,6 +2,10 @@ export const STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX = 'agent-session:'
 export const BOT_ITEM_COMMENT_DRAFT_SCOPE_PREFIX = 'bot-item-comment:'
 export const BOT_GROUP_DRAFT_SCOPE_PREFIX = 'bot-group:'
 
+export function channelDraftScopeKey(id: string): string {
+  return `channel:${id}`
+}
+
 /** A structured chat's draft belongs to its conversation, so it outlives the tab showing it. */
 export function structuredAgentSessionDraftScopeKey(sessionId: string): string {
   return `${STRUCTURED_AGENT_SESSION_DRAFT_SCOPE_PREFIX}${sessionId}`

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Check, ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -28,38 +28,18 @@ import {
 } from '@/components/ui/select'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslate } from '@/i18n/use-translate'
-import { appStoreActions } from '@/store/actions'
-import { useAppStore } from '@/store'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import { startStructuredAgentLaunch } from '@/lib/agent-session/launch/structured-agent-session-launch'
-import { openStructuredAgentSessionProvisionalTab } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
-import { afterPendingTab } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
+import { workspaceKindForWorktreeId } from '../../../../shared/agent-launch/contracts/workspace-launch-kind'
+import {
+  agentDetectionTargetForHost,
+  useAgentDetectionTargetForWorktree
+} from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { agentMenuRowSupportsChat } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { listAgentMenuRows } from '../../../../shared/agent-launch/picker/agent-launch-picker-listing'
-import {
-  addressKey,
-  validChannelAlias,
-  type AgentChannel,
-  type ChannelMember
-} from '../../../../shared/agent-session/agent-channels'
-import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import {
-  channelWorkspaces,
-  chatTitle,
-  chatDetail,
-  hasOpenChat,
-  type ChannelCatalog
-} from './channel-catalog'
-import { liveStatus, readStamp } from './channel-status'
-
-function aliasAvailable(channel: AgentChannel, alias: string) {
-  return (
-    validChannelAlias(alias) &&
-    !channel.members.some((m) => m.alias.toLowerCase() === alias.toLowerCase())
-  )
-}
+import { addressKey, type AgentChannel } from '../../../../shared/agent-session/agent-channels'
+import { chatTitle, chatDetail, type ChannelCatalog } from './channel-catalog'
+import { addChannelMember, aliasAvailable } from './channel-invitation'
 
 export function ChannelMemberDialog({
   channel,
@@ -86,11 +66,26 @@ export function ChannelMemberDialog({
   const choice = options.find((o) => o.key === selected)
   const workspace = catalog.workspaces.get(selected)
   const worktreeId = workspace?.worktreeId ?? null
-  const detection = useAgentDetectionTargetForWorktree(worktreeId)
+  const host = workspace?.executionHostId
+  const contextual = useAgentDetectionTargetForWorktree(host === 'local' ? worktreeId : null)
+  const selectedTarget = useMemo(
+    () => agentDetectionTargetForHost(workspace?.executionHostId, workspace?.worktreeId),
+    [workspace]
+  )
+  const detection = host === 'local' && contextual?.kind === 'local' ? contextual : selectedTarget
+  // A bare workspace ID resolves to the focused twin. Pin the menu to the selected host instead.
   const { model } = useAgentMenuObservation(
-    worktreeId,
+    workspace
+      ? {
+          workspace: {
+            kind: workspaceKindForWorktreeId(workspace.worktreeId),
+            executionHostId: host,
+            repoId: workspace.repoId
+          }
+        }
+      : null,
     !!workspace,
-    workspace ? detection : undefined
+    detection
   )
   const providers =
     workspace && model.state === 'settled'
@@ -105,7 +100,9 @@ export function ChannelMemberDialog({
       : []
   const agent = providers.find((p) => p === provider)
   const available = aliasAvailable(channel, alias)
-  const valid = choice && available && (!launch || agent)
+  const chat = catalog.chats.get(selected)
+  const invitation = launch ? workspace && agent && { workspace, agent } : chat && { chat }
+  const valid = !!choice && available && !!invitation
   const add = t('channels.add', 'Add agent')
   const start = t('channels.launch', 'New agent')
   const pick = launch
@@ -123,75 +120,9 @@ export function ChannelMemberDialog({
     }
     setBusy(true)
     setError('')
-    try {
-      let member: ChannelMember
-      if (launch && workspace && agent) {
-        const { executionHostId, worktreeId } = workspace
-        const request = startStructuredAgentLaunch(worktreeId, agent, {
-          executionHostId,
-          activate: false,
-          requestId: createNonSecureContextUuid(),
-          beforeCreate: () => {
-            const state = useAppStore.getState()
-            return (
-              channelWorkspaces(state).has(selected) &&
-              state.agentChannels.some((c) => c.id === channel.id && aliasAvailable(c, alias))
-            )
-          }
-        })
-        const receipt = await request.launchResult
-        if (
-          request.executionHostId !== executionHostId ||
-          receipt.sessionId !== request.sessionId
-        ) {
-          throw new Error('Unexpected session in launch receipt')
-        }
-        member = { executionHostId, worktreeId, sessionId: receipt.sessionId, alias }
-        const tab = openStructuredAgentSessionProvisionalTab({ ...member, agent, activate: false })
-        const shown = await new Promise<string | null>((resolve) =>
-          afterPendingTab(tab.id, resolve)
-        )
-        if (!shown || !hasOpenChat(useAppStore.getState(), member)) {
-          switchMode('chat')
-          setError(
-            t(
-              'channels.notOpened',
-              'Chat created, but the tab could not open. Check the workspace before adding it again.'
-            )
-          )
-          return
-        }
-      } else {
-        const chat = catalog.chats.get(selected)
-        if (!chat || !hasOpenChat(useAppStore.getState(), chat)) {
-          throw new Error('Chat no longer open')
-        }
-        const { executionHostId, worktreeId, sessionId } = chat
-        member = {
-          executionHostId,
-          worktreeId,
-          sessionId,
-          alias,
-          readStamp: readStamp(liveStatus(chat))
-        }
-      }
-      const latest = useAppStore.getState().agentChannels.find((c) => c.id === channel.id)
-      if (
-        !latest ||
-        !aliasAvailable(latest, alias) ||
-        latest.members.some((m) => addressKey(m) === addressKey(member))
-      ) {
-        toast.error(
-          t('channels.changed', 'Channel changed. Check the workspace and add the chat again.')
-        )
-        onClose()
-        return
-      }
-      appStoreActions.updateAgentChannels((list) =>
-        list.map((c) => (c.id === channel.id ? { ...c, members: [...c.members, member] } : c))
-      )
-      onClose()
-    } catch {
+    const outcome = await addChannelMember(channel.id, alias, invitation).catch(() => 'failed')
+    setBusy(false)
+    if (outcome === 'failed') {
       setError(
         launch
           ? t(
@@ -200,9 +131,24 @@ export function ChannelMemberDialog({
             )
           : t('channels.missing', 'This chat is no longer available.')
       )
-    } finally {
-      setBusy(false)
+      return
     }
+    if (outcome === 'not-opened') {
+      switchMode('chat')
+      setError(
+        t(
+          'channels.notOpened',
+          'Chat created, but the tab could not open. Check the workspace before adding it again.'
+        )
+      )
+      return
+    }
+    if (outcome === 'changed') {
+      toast.error(
+        t('channels.changed', 'Channel changed. Check the workspace and add the chat again.')
+      )
+    }
+    onClose()
   }
   return (
     <Dialog

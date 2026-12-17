@@ -150,8 +150,11 @@ export function updateNativeChatComposerDraft(
   const unsavedText = change.unsavedText ?? current.unsavedText
   const targetSelection =
     'targetSelection' in change ? change.targetSelection : current.targetSelection
+  const channelRecipients =
+    'channelRecipients' in change ? change.channelRecipients : current.channelRecipients
   if (
     !position &&
+    channelRecipients === current.channelRecipients &&
     targetSelection === current.targetSelection &&
     text === current.text &&
     unsavedText === current.unsavedText &&
@@ -164,7 +167,7 @@ export function updateNativeChatComposerDraft(
     }
     return
   }
-  if (text === '' && images.length === 0 && !targetSelection) {
+  if (text === '' && images.length === 0 && !targetSelection && !channelRecipients?.length) {
     installNativeChatDraftRecord(scopeKey)
     reconcileRestoredImageChecks(scopeKey, [])
     notifyScope(scopeKey)
@@ -188,6 +191,7 @@ export function updateNativeChatComposerDraft(
     savedAt: nextSavedAt(),
     ...(owner ? { owner } : {}),
     ...(targetSelection ? { targetSelection } : {}),
+    ...(channelRecipients?.length ? { channelRecipients } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })
   }
   installNativeChatDraftRecord(scopeKey, record, position)

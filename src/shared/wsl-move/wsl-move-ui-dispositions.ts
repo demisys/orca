@@ -8,6 +8,10 @@ import {
 
 /** UI fields that name a repo, worktree, pane or path. Everything else in the UI state is global. */
 export const UI_STATE_DISPOSITIONS = {
+  agentChannelReadStamps: notApplicableDisposition(
+    38,
+    'Read marks stay with the original channel addresses.'
+  ),
   agentChannels: notApplicableDisposition(
     38,
     'Never redirect a channel to a different host or workspace.'

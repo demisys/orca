@@ -35623,6 +35623,7 @@
     "collapse": "Collapse channels",
     "closeThread": "Close session panel",
     "unavailable": "A selected chat is unavailable. Nothing was sent.",
+    "cannotQueue": "@{{name}} is busy and this host cannot queue messages. Nothing was sent.",
     "queued": "Queued for {{names}}",
     "sent": "Sent to {{names}}",
     "unconfirmed": "Delivery uncertain. Check the remaining chats before retrying.",

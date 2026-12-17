@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey, useAppStoreFields } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreKey, useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShallow } from '@/store/shallow'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { hasOpenChat } from './channel-catalog'
@@ -31,7 +31,8 @@ function ChannelRow({
     useShallow((state) => channel.members.filter((member) => hasOpenChat(state, member)))
   )
   const statuses = useChannelStatuses(openMembers)
-  const unread = openMembers.filter((m) => isUnread(m, statuses.get(addressKey(m)))).length
+  const stamps = useAppStoreEntry('agentChannelReadStamps', channel.id)
+  const unread = openMembers.filter((m) => isUnread(m, statuses.get(addressKey(m)), stamps)).length
   return (
     <button
       type="button"

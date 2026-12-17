@@ -80,10 +80,8 @@ function savedForm(record: DraftRecord): StoredNativeChatComposerDraft | null {
       : image
   )
   const text = saved.text === unsavedText ? '' : saved.text
-  if (text === '' && images.length === 0 && !saved.targetSelection) {
-    return null
-  }
-  return { ...saved, text, images }
+  const hasTarget = saved.targetSelection || saved.channelRecipients?.length
+  return text || images.length || hasTarget ? { ...saved, text, images } : null
 }
 
 function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
