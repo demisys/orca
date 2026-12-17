@@ -1,3 +1,4 @@
+import { isAgentChannel, type AgentChannel } from '../../agent-session/agent-channels'
 import { GitHistoryRefName } from '../source-control/git-params'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
@@ -109,6 +110,7 @@ export const TopLevelViewSchema = lazyZodSchema(() =>
       'settings',
       'tasks',
       'activity',
+      'channels',
       'automations',
       'space',
       'skills',
@@ -199,6 +201,7 @@ export const UiUpdateFields = lazyZodSchema(() =>
       workspaceStatuses: z.array(WorkspaceStatusDefinition).optional(),
       workspaceBoardOpacity: z.number().finite().optional(),
       workspaceBoardColumnWidth: z.number().finite().optional(),
+      agentChannels: z.array(z.custom<AgentChannel>(isAgentChannel)).optional(),
       sidebarBotsHeight: z.number().finite().nullable().optional(),
       sidebarProjectsFirst: z.boolean().optional(),
       syncTaskStatusFromWorkspaceBoard: z.boolean().optional(),

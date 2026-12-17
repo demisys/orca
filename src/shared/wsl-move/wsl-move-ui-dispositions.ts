@@ -8,6 +8,10 @@ import {
 
 /** UI fields that name a repo, worktree, pane or path. Everything else in the UI state is global. */
 export const UI_STATE_DISPOSITIONS = {
+  agentChannels: notApplicableDisposition(
+    38,
+    'Never redirect a channel to a different host or workspace.'
+  ),
   lastActiveRepoId: notApplicableDisposition(38, 'repoId is kept.'),
   pendingRuntimeRepoRemovals: notApplicableDisposition(
     38,

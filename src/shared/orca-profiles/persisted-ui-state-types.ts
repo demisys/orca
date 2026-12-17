@@ -1,3 +1,4 @@
+import type { AgentChannel } from '../agent-session/agent-channels'
 import type { GitHistoryRefs } from '../git/history/git-history-types'
 import type { BotChatFold } from '../bots/bot-chat-tree'
 import type { BotItemActivityMark } from '../bots/bot-item-activity-marks'
@@ -154,6 +155,7 @@ export type PersistedUIState = {
   workspaceStatuses?: WorkspaceStatusDefinition[]
   workspaceBoardOpacity?: number
   workspaceBoardColumnWidth?: number
+  agentChannels?: AgentChannel[]
   /** Dragged cap on the sidebar Bots section in px; absent or null keeps the default 40% cap. */
   sidebarBotsHeight?: number | null
   sidebarProjectsFirst?: boolean

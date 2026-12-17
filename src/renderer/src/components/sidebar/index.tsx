@@ -38,6 +38,7 @@ import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchain
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
 import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
+import { ChannelSidebar } from '../agent-channels/ChannelSidebar'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
 import {
@@ -360,6 +361,9 @@ function Sidebar({
                       {activityInbox && sidebarBody === 'agents' ? null : (
                         <SidebarNav projectScoped={false} />
                       )}
+                      {sidebarBody !== 'agents' ? (
+                        <ChannelSidebar onOpen={closeWorkspaceBoard} />
+                      ) : null}
                       {sections}
                     </>
                   )}

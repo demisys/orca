@@ -137,6 +137,7 @@ export type UiViewHistory =
   | 'settings'
   | 'tasks'
   | 'activity'
+  | 'channels'
   | 'automations'
   | 'space'
   | 'skills'

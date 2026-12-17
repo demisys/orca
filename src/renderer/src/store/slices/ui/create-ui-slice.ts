@@ -1,3 +1,4 @@
+import { createChannelActions } from './ui-slice-agent-channels'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { UISlice } from './ui-slice-contract'
@@ -19,6 +20,7 @@ import { createUiWslMovedSectionActions } from './ui-slice-wsl-moved-section-act
 export const createUISlice: StateCreator<AppState, [], [], UISlice> = (set, get) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: each creator returns a Partial<UISlice>; together they define every field, which the spread type cannot prove.
   ({
+    ...createChannelActions(set, get),
     ...createUiAgentActions(set, get),
     ...createUiTaskActions(set, get),
     ...createUiViewActions(set, get),

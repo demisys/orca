@@ -1,3 +1,4 @@
+import type { ChannelSlice } from './ui-slice-agent-channels'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { UISliceCore } from './ui-slice-contract-core'
@@ -9,6 +10,7 @@ import type {
 } from './ui-slice-contract-preferences'
 
 export type UISlice = UISliceCore &
+  ChannelSlice &
   UISliceContextual &
   UISlicePreferences &
   UISliceSurfaces &
