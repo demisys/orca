@@ -96,6 +96,7 @@ const orchestration = lazyZodSchema(() =>
         .array(
           z.object({
             messageId: salvaged,
+            channelThreadId: salvaged,
             runId: salvaged,
             from: salvaged,
             content: z

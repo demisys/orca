@@ -182,7 +182,11 @@ function Channel({ channel }: { channel: AgentChannel }) {
       if (draft?.sending) {
         return
       }
-      appStoreActions.setChannelDraft(channel.id, { text: draft?.text ?? '', recipients: [member] })
+      appStoreActions.setChannelDraft(channel.id, {
+        text: draft?.text ?? '',
+        references: draft?.references,
+        recipients: [member]
+      })
       input.current?.focus()
     },
     onRemove: async (member: ChannelMember) => {
@@ -209,6 +213,7 @@ function Channel({ channel }: { channel: AgentChannel }) {
       if (draft && !draft.sending && draft.recipients.some((m) => !keep(m))) {
         appStoreActions.setChannelDraft(channel.id, {
           text: draft.text,
+          references: draft.references,
           recipients: draft.recipients.filter(keep)
         })
       }
@@ -261,6 +266,7 @@ function Channel({ channel }: { channel: AgentChannel }) {
               status && (
                 <ChannelHistoryReader
                   key={addressKey(member)}
+                  channel={channel}
                   member={member}
                   status={status}
                   setHistory={setHistory}

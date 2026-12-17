@@ -1,3 +1,4 @@
+// @protected-copy: distinguish references from recipients and confirm broadcasts.
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ArrowUp, AtSign, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -11,14 +12,6 @@ import type { NativeChatComposerInput } from '../native-chat/composer/editor/nat
 import { useNativeChatComposerDrawers } from '../native-chat/composer/editor/use-native-chat-composer-drawers'
 import { NativeChatComposeButton } from '../native-chat/composer/compose-panel/NativeChatComposeButton'
 import { NativeChatComposerPrimaryButton } from '../native-chat/composer/controls/NativeChatComposerPrimaryButton'
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter
-} from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
@@ -29,12 +22,17 @@ import {
   type AgentChannel,
   type ChannelMember
 } from '../../../../shared/agent-session/agent-channels'
-import { containsRecipient, resolveChannelMentions, selectedMembers } from './channel-mentions'
-import { sendChannelDraft } from './channel-delivery'
+import {
+  channelReferenceQuery,
+  containsRecipient,
+  resolveChannelMentions,
+  selectedMembers
+} from './channel-mentions'
+import { ChannelBroadcastConfirmation } from './ChannelBroadcastConfirmation'
+import { unroutableReference } from './channel-routing'
+import { channelRouteError, sendChannelDraft } from './channel-delivery'
 import { chatTitle, chatDetail, workspaceKey, type ChannelCatalog } from './channel-catalog'
 import type { useChannelStatuses } from './channel-status'
-
-function noop(): void {}
 
 // Apply restored drafts and recipient edits without moving focus or resetting the caret on each key.
 function syncChannelEditor(input: NativeChatComposerInput | null, text: string) {
@@ -61,7 +59,7 @@ export function ChannelComposer({
   const unsaved = useNativeChatComposerDraftUnsaved(draftScopeKey)
   useLayoutEffect(() => appStoreActions.watchChannelDraft(channel.id), [channel.id])
   const draft = useAppStoreEntry('channelDrafts', channel.id) ?? emptyDraft
-  const { recipients, text, sending, error, notice } = draft
+  const { recipients, references, text, sending, error, notice } = draft
   const ime = useImeEnterGestureOwnership()
   const menu = useRef<HTMLDivElement>(null)
   const drawers = useNativeChatComposerDrawers({
@@ -71,7 +69,9 @@ export function ChannelComposer({
     disabled: !!sending,
     canCompose: !sending
   })
-  const [choosing, setChoosing] = useState(false)
+  const [choosing, setChoosing] = useState<'recipient' | ReturnType<typeof channelReferenceQuery>>(
+    null
+  )
   const [highlight, setHighlight] = useState(0)
   const [confirmation, setConfirmation] = useState<ChannelDraft | null>(null)
   const available = (m: ChannelMember) =>
@@ -80,15 +80,38 @@ export function ChannelComposer({
     statuses.has(addressKey(m))
   const query = /^\s*@([^\s]*)/.exec(text)
   const candidates = channel.members.filter((m) => !containsRecipient(recipients, m))
+  const inline = choosing !== 'recipient' ? choosing : null
+  const filter = inline?.alias ?? query?.[1].toLowerCase() ?? ''
   const options = [
-    ...candidates.map((m) => ({ name: m.alias, members: [m] })),
-    ...(candidates.length && channel.members.length > 1
+    ...(inline ? channel.members : candidates).map((m) => ({ name: m.alias, members: [m] })),
+    ...(!inline && candidates.length && channel.members.length > 1
       ? [{ name: 'everyone', members: channel.members }]
       : [])
-  ].filter((o) => o.name.toLowerCase().startsWith(query?.[1].toLowerCase() ?? ''))
-  const showMenu = choosing && options.length > 0
+  ].filter((o) => o.name.toLowerCase().startsWith(filter))
+  const showMenu =
+    !!choosing && options.length > 0 && !options.some((o) => inline?.alias === o.name.toLowerCase())
+  const missing = references?.find((peer) => !available(peer))
+  const unsupported = unroutableReference(recipients, references ?? [])
+  const routeError = missing
+    ? t('channels.missingReference', 'Reference @{{name}} is unavailable. Remove or retype it.', {
+        name: missing.alias
+      })
+    : unsupported
+      ? channelRouteError(unsupported)
+      : undefined
+  const indirect = references?.filter((peer) => !containsRecipient(recipients, peer)) ?? []
+  const hint = indirect.length
+    ? t('channels.referenceHint', 'Reference only: {{names}}', {
+        names: indirect.map((m) => `@${m.alias}`).join(', ')
+      })
+    : notice
   const enabled =
-    !sending && recipients.length > 0 && recipients.every(available) && !!text.trim() && !query
+    !sending &&
+    !routeError &&
+    recipients.length > 0 &&
+    recipients.every(available) &&
+    !!text.trim() &&
+    !query
   const sendLabel = t('channels.send', 'Send')
   const mentionLabel = t('channels.chooseRecipient', 'Choose recipient')
   const update = (next: ChannelDraft) => appStoreActions.setChannelDraft(channel.id, next)
@@ -96,10 +119,22 @@ export function ChannelComposer({
     if (ime.isComposing() || sending) {
       return
     }
-    const next = resolveChannelMentions(editor.value, recipients, channel.members)
+    const next = resolveChannelMentions(editor.value, recipients, channel.members, references)
     update(next)
     setHighlight(0)
-    setChoosing(next.text.trimStart().startsWith('@'))
+    setChoosing(
+      next.text.trimStart().startsWith('@')
+        ? 'recipient'
+        : channelReferenceQuery(
+            next.text,
+            editor.selectionStart - (editor.value.length - next.text.length)
+          )
+    )
+  })
+  const select = useLatestHandler((editor: NativeChatComposerInput) => {
+    if (inline && (editor.selectionStart !== inline.end || editor.selectionEnd !== inline.end)) {
+      setChoosing(null)
+    }
   })
   const startComposition = useLatestHandler(() => ime.setComposing(true))
   const finishComposition = useLatestHandler(() => {
@@ -112,7 +147,7 @@ export function ChannelComposer({
   })
   const blur = useLatestHandler(() => {
     finishComposition()
-    setChoosing(false)
+    setChoosing(null)
   })
   useLayoutEffect(() => {
     if (!ime.isComposing()) {
@@ -120,13 +155,30 @@ export function ChannelComposer({
     }
   }, [draft, ime, input])
   function remove(member: ChannelMember) {
-    update({ text, recipients: recipients.filter((r) => r !== member) })
+    update({ text, references, recipients: recipients.filter((r) => r !== member) })
     input.current?.focus()
   }
   function pick(members: ChannelMember[]) {
-    const rest = query ? text.slice(query[0].length).trimStart() : text
-    update(resolveChannelMentions(rest, selectedMembers(recipients, members), channel.members))
-    setChoosing(false)
+    if (inline) {
+      const token = `@${members[0].alias} `
+      const end = inline.end + (text[inline.end] === ' ' ? 1 : 0)
+      const caret = inline.start + token.length
+      input.current?.applyTextEdit?.({
+        changes: [{ from: inline.start, to: end, text: token }],
+        selection: { start: caret, end: caret }
+      })
+    } else {
+      const rest = query ? text.slice(query[0].length).trimStart() : text
+      update(
+        resolveChannelMentions(
+          rest,
+          selectedMembers(recipients, members),
+          channel.members,
+          references
+        )
+      )
+    }
+    setChoosing(null)
     setHighlight(0)
     input.current?.focus()
   }
@@ -134,7 +186,7 @@ export function ChannelComposer({
     if (!enabled) {
       return
     }
-    setChoosing(false)
+    setChoosing(null)
     if (recipients.length > 1) {
       setConfirmation(draft)
     } else {
@@ -153,7 +205,7 @@ export function ChannelComposer({
     }
     if (choosing && e.key === 'Escape') {
       e.preventDefault()
-      setChoosing(false)
+      setChoosing(null)
       return
     }
     if (showMenu && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
@@ -197,6 +249,14 @@ export function ChannelComposer({
                 ref={menu}
                 className="scrollbar-sleek absolute inset-x-0 bottom-full z-10 mb-1 max-h-48 overflow-y-auto rounded-lg border bg-popover p-1 text-popover-foreground shadow-floating"
               >
+                {inline && (
+                  <p className="px-2 py-1 text-xs text-muted-foreground">
+                    {t(
+                      'channels.referencePicker',
+                      'Reference an agent without sending them this prompt'
+                    )}
+                  </p>
+                )}
                 {options.map(({ name, members }, index) => (
                   <button
                     key={name}
@@ -259,7 +319,7 @@ export function ChannelComposer({
                     : t('channels.mention', 'Type @ to choose a recipient…')
                 }
                 onChange={change}
-                onSelect={noop}
+                onSelect={select}
                 onKeyDownCapture={keyDown}
               />
               <div className="flex items-center gap-1 pt-0.5">
@@ -272,7 +332,7 @@ export function ChannelComposer({
                       onMouseDown={(e) => e.preventDefault()}
                       disabled={sending || !candidates.length}
                       onClick={() => {
-                        setChoosing(!choosing)
+                        setChoosing(choosing === 'recipient' ? null : 'recipient')
                         setHighlight(0)
                         input.current?.focus()
                       }}
@@ -287,14 +347,15 @@ export function ChannelComposer({
                 )}
                 <NativeChatComposerDraftNotSavedIcon shown={unsaved} />
                 <div role="status" className="min-w-0 flex-1 text-xs text-muted-foreground">
-                  {error ??
+                  {routeError ??
+                    error ??
                     (sending
                       ? t('channels.sending', 'Sending…')
                       : query && !options.length
                         ? t('channels.noRecipient', 'No matching recipient')
-                        : notice && (
-                            <p title={notice} className="truncate">
-                              {notice}
+                        : hint && (
+                            <p title={hint} className="truncate">
+                              {hint}
                             </p>
                           ))}
                 </div>
@@ -317,55 +378,13 @@ export function ChannelComposer({
         </div>
       </div>
       {confirmation && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) {
-              setConfirmation(null)
-            }
-          }}
-        >
-          <DialogContent size="confirm">
-            <DialogHeader>
-              <DialogTitle>
-                {t('channels.confirm', 'Send to {{agentCount}} agents?', {
-                  agentCount: confirmation.recipients.length
-                })}
-              </DialogTitle>
-              <DialogDescription>
-                {t(
-                  'channels.independentSend',
-                  'Each chat receives the same message independently.'
-                )}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="scrollbar-sleek max-h-52 space-y-2 overflow-y-auto text-sm">
-              {confirmation.recipients.map((m) => (
-                <div className="break-words" key={addressKey(m)}>
-                  @{m.alias} · {destination(m, true)}
-                </div>
-              ))}
-              <p className="whitespace-pre-wrap break-words rounded-md bg-muted p-2">
-                {confirmation.text}
-              </p>
-            </div>
-            <DialogFooter>
-              <Button size="sm" variant="outline" onClick={() => setConfirmation(null)}>
-                {t('channels.cancel', 'Cancel')}
-              </Button>
-              <Button
-                size="sm"
-                disabled={!enabled || confirmation !== draft}
-                onClick={() => {
-                  setConfirmation(null)
-                  void sendChannelDraft(channel.id, confirmation)
-                }}
-              >
-                {sendLabel}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+        <ChannelBroadcastConfirmation
+          confirmation={confirmation}
+          destination={destination}
+          disabled={!enabled || confirmation !== draft}
+          onClose={() => setConfirmation(null)}
+          onSend={() => void sendChannelDraft(channel.id, confirmation)}
+        />
       )}
     </div>
   )

@@ -20,11 +20,16 @@ import {
 /** Only the exact draft that was sent can lose recipients, even before a peer's broadcast arrives. */
 export function applyChannelReceipt(
   scopeKey: string,
-  sent: { text: string; recipients: ChannelMember[] },
+  sent: { text: string; recipients: ChannelMember[]; references?: ChannelMember[] },
   remaining: ChannelMember[]
 ): boolean {
   const current = records.get(scopeKey)
-  if (!current || current.text !== sent.text || current.channelRecipients !== sent.recipients) {
+  if (
+    !current ||
+    current.text !== sent.text ||
+    current.channelRecipients !== sent.recipients ||
+    current.channelReferences !== sent.references
+  ) {
     return false
   }
   if (remaining === sent.recipients) {
@@ -43,6 +48,7 @@ export function applyChannelReceipt(
       if (
         before?.savedAt !== current.savedAt ||
         before.text !== current.text ||
+        !persistedUIValuesEqual(before.channelReferences, current.channelReferences) ||
         !persistedUIValuesEqual(before.channelRecipients, current.channelRecipients)
       ) {
         conflict = before

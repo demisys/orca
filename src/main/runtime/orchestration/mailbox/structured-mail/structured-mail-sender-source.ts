@@ -1,10 +1,11 @@
 /** Snapshot distinct sender provenance and join mail to its surviving Run, Dispatch and message records. */
 
 import { readAnswerSenderSnapshot } from '../../../../../shared/agent-session/journal/answer-sender-snapshot'
-import type {
-  AgentMessageSource,
-  AgentMessageSender,
-  OrchestrationMailNotice
+import {
+  CHANNEL_MAIL_THREAD_ID,
+  type AgentMessageSource,
+  type AgentMessageSender,
+  type OrchestrationMailNotice
 } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -45,6 +46,16 @@ export type StructuredMailSourceInput = {
 
 export type StructuredMailSourceResult = AgentMessageSource & {
   orchestration: OrchestrationMailNotice
+}
+
+function mailRecord(message: MailSourceMessage) {
+  const thread = message.thread_id
+  return {
+    messageId: message.id,
+    runId: message.run_id,
+    from: message.from_handle,
+    ...(thread && CHANNEL_MAIL_THREAD_ID.test(thread) ? { channelThreadId: thread } : {})
+  }
 }
 
 /** Build a batch's sender source and lazy per-member singleton sources in one pass over provenance
@@ -260,13 +271,7 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
             message: 'mail-notice',
             mailbox: input.mailboxHandle,
             dispatchId: input.dispatchId,
-            messages: [
-              {
-                messageId: entry.message.id,
-                runId: entry.message.run_id,
-                from: entry.message.from_handle
-              }
-            ],
+            messages: [mailRecord(entry.message)],
             ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
           }
         }
@@ -280,11 +285,7 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
       message: 'mail-notice',
       mailbox: input.mailboxHandle,
       dispatchId: input.dispatchId,
-      messages: input.batch.map((message) => ({
-        messageId: message.id,
-        runId: message.run_id,
-        from: message.from_handle
-      })),
+      messages: input.batch.map(mailRecord),
       ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
     }
   }

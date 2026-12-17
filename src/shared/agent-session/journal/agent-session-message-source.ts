@@ -50,6 +50,7 @@ export type OrchestrationMailContent = Readonly<{
 }>
 
 export type OrchestrationMailMessage = Readonly<{
+  channelThreadId?: string
   messageId: string
   runId: string
   from: string
@@ -124,6 +125,8 @@ const mailContentSchema = lazyZodSchema(() =>
   })
 )
 
+export const CHANNEL_MAIL_THREAD_ID = /^channel_[0-9a-f]{32}_[0-9a-f]{32}$/
+
 const mailNoticeSchema = lazyZodSchema(() =>
   z.object({
     message: z.literal('mail-notice'),
@@ -132,6 +135,10 @@ const mailNoticeSchema = lazyZodSchema(() =>
     messages: z.array(
       z.object({
         messageId: z.string(),
+        channelThreadId: salvagedOptional(
+          'channelThreadId',
+          z.string().regex(CHANNEL_MAIL_THREAD_ID)
+        ),
         runId: z.string(),
         from: z.string(),
         content: salvagedOptional('content', mailContentSchema)

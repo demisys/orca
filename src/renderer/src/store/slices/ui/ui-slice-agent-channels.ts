@@ -20,6 +20,7 @@ import type { UISliceGet, UISliceSet } from './ui-slice-contract'
 export type ChannelDraft = {
   text: string
   recipients: ChannelMember[]
+  references?: ChannelMember[]
   sending?: boolean
   error?: string
   notice?: string
@@ -51,18 +52,22 @@ export function hydrateAgentChannels(ui: PersistedUIState) {
 export function createChannelActions(set: UISliceSet, get: UISliceGet): ChannelSlice {
   function restoreChannelDraft(id: string) {
     const scope = channelDraftScopeKey(id)
-    const { text, channelRecipients } = readNativeChatComposerDraft(scope)
+    const { text, channelRecipients, channelReferences } = readNativeChatComposerDraft(scope)
     const { channelDrafts, agentChannels } = get()
     const draft = channelDrafts[id]
     if (
       !agentChannels.some((c) => c.id === id) ||
       ((draft?.text ?? '') === text &&
+        draft?.references === channelReferences &&
         (draft?.recipients.length ? draft.recipients : undefined) === channelRecipients)
     ) {
       return
     }
     set({
-      channelDrafts: { ...channelDrafts, [id]: { text, recipients: channelRecipients ?? [] } }
+      channelDrafts: {
+        ...channelDrafts,
+        [id]: { text, recipients: channelRecipients ?? [], references: channelReferences }
+      }
     })
   }
 
@@ -135,7 +140,8 @@ export function createChannelActions(set: UISliceSet, get: UISliceGet): ChannelS
         scope,
         {
           text: draft.text,
-          channelRecipients: draft.recipients.length ? draft.recipients : undefined
+          channelRecipients: draft.recipients.length ? draft.recipients : undefined,
+          channelReferences: draft.references
         },
         draft.sending || draft.error || draft.notice ? 'immediate' : 'deferred'
       )

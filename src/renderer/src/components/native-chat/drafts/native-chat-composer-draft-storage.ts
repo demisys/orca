@@ -39,6 +39,7 @@ export type NativeChatComposerDraft = {
   readonly targetSelection?: NativeChatComposerTargetSelection
   /** A restored channel draft must not follow an alias to a replacement chat. */
   readonly channelRecipients?: ChannelMember[]
+  readonly channelReferences?: ChannelMember[]
 }
 
 /** The workspace whose chat the draft was written in; its removal deletes the draft. */
@@ -220,6 +221,9 @@ export function parseStoredNativeChatComposerDraft(
     images: images.flatMap((image) => parseImage(image) ?? []),
     savedAt,
     ...(owner ? { owner } : {}),
+    ...(isChannelRecipientList(value.channelReferences) && value.channelReferences.length
+      ? { channelReferences: value.channelReferences }
+      : {}),
     ...(isChannelRecipientList(value.channelRecipients)
       ? { channelRecipients: value.channelRecipients }
       : {}),
@@ -256,6 +260,7 @@ export type NativeChatComposerDraftChange = {
   /** Present, even as undefined, to replace the picked agent. */
   targetSelection?: NativeChatComposerTargetSelection
   channelRecipients?: ChannelMember[]
+  channelReferences?: ChannelMember[]
   /** Text shown but never saved while the draft still holds exactly it. */
   unsavedText?: string
   /** A new draft's owner when its chat may no longer be open to name it: the one it was begun in. */

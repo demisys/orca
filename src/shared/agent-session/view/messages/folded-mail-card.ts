@@ -85,11 +85,11 @@ export function foldedMailSenderLabel(
   return fallback
 }
 
-function sliceRange(
+export function mailContentRange(
   text: string,
   range: readonly [number, number] | undefined,
-  limit: number,
-  shortened: boolean
+  limit = text.length,
+  shortened = false
 ): string | null {
   if (!range) {
     return null
@@ -141,15 +141,15 @@ function extractMailItemFields(
     return { type: null, subject: '', body: '' }
   }
   const limit = shortened && text.endsWith('…') ? text.length - 1 : text.length
-  const rawSubject = sliceRange(text, member.content.subject, limit, shortened)
+  const rawSubject = mailContentRange(text, member.content.subject, limit, shortened)
   const subject = rawSubject ? collapseRepeatedReplyPrefixes(rawSubject).trim() : ''
   const type = rawSubject !== null ? extractMessageType(text, member.content.subject[0]) : null
   const bodyParts: string[] = []
-  const rawBody = sliceRange(text, member.content.body, limit, shortened)
+  const rawBody = mailContentRange(text, member.content.body, limit, shortened)
   if (rawBody?.trim()) {
     bodyParts.push(rawBody)
   }
-  const rawPayload = sliceRange(text, member.content.payload, limit, shortened)
+  const rawPayload = mailContentRange(text, member.content.payload, limit, shortened)
   const payload = rawPayload?.trim() ? mailPayloadDisplayText(rawPayload) : null
   if (payload) {
     bodyParts.push(payload)

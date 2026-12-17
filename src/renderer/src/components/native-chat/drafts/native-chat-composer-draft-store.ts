@@ -150,10 +150,13 @@ export function updateNativeChatComposerDraft(
   const unsavedText = change.unsavedText ?? current.unsavedText
   const targetSelection =
     'targetSelection' in change ? change.targetSelection : current.targetSelection
+  const channelReferences =
+    'channelReferences' in change ? change.channelReferences : current.channelReferences
   const channelRecipients =
     'channelRecipients' in change ? change.channelRecipients : current.channelRecipients
   if (
     !position &&
+    channelReferences === current.channelReferences &&
     channelRecipients === current.channelRecipients &&
     targetSelection === current.targetSelection &&
     text === current.text &&
@@ -191,6 +194,7 @@ export function updateNativeChatComposerDraft(
     savedAt: nextSavedAt(),
     ...(owner ? { owner } : {}),
     ...(targetSelection ? { targetSelection } : {}),
+    ...(channelReferences?.length ? { channelReferences } : {}),
     ...(channelRecipients?.length ? { channelRecipients } : {}),
     ...(unsavedText === undefined ? {} : { unsavedText })
   }

@@ -187,6 +187,7 @@ function Message({
   const t = useTranslate()
   const { member, chat, status, unread } = row
   const user = message.kind === 'user'
+  const replyTo = overview ? member : (message.sender ?? member)
   const typist = useOtherPersonTypist(message.typist)
   const { Icon, label, needsInput } = activity(status, t)
   const showAttention = needsInput && (overview || message.kind === 'attention')
@@ -197,6 +198,7 @@ function Message({
       <div className="mb-1 flex items-baseline gap-2 text-xs text-muted-foreground">
         {typist && <NativeChatTypedByTag typist={typist} />}
         <span className="max-w-[60%] shrink-0 truncate text-sm font-semibold text-foreground">
+          {message.sender && `@${message.sender.alias} → `}
           {user && (typist ? '→ ' : `${t('channels.you', 'You')} → `)}@{member.alias}
         </span>
         <span className="flex-1 truncate" title={chat?.label}>
@@ -251,7 +253,7 @@ function Message({
       {(!user || overview) && chat && status && (
         <div className="mt-1 flex flex-wrap items-center gap-1">
           {!blocked && (
-            <Button size="xs" variant="ghost-muted" onClick={() => onReply(member)}>
+            <Button size="xs" variant="ghost-muted" onClick={() => onReply(replyTo)}>
               <Reply />
               {t('channels.reply', 'Reply')}
             </Button>
@@ -273,12 +275,8 @@ function activityMessages(row: MemberActivity, overview: boolean, t: Translate):
   const messages = status ? [...(history?.messages ?? [])] : []
   const time = status?.statusStartedAt ?? status?.updatedAt ?? 0
   const last = messages.at(-1)
-  if (!last && status?.status === 'idle' && status.lastAssistantMessage) {
-    messages.push({ id: 'result', kind: 'assistant', time, text: status.lastAssistantMessage })
-  }
   if (needsInput && detail) {
-    const latest = messages.at(-1)
-    if (latest?.kind === 'assistant' && latest.text === detail) {
+    if (last?.kind === 'assistant' && last.text === detail) {
       messages.pop()
     }
     messages.push({ id: 'status', kind: 'attention', time, text: detail })
@@ -312,7 +310,8 @@ function activityMessages(row: MemberActivity, overview: boolean, t: Translate):
   return [
     {
       id: 'overview',
-      kind: latest?.kind === 'user' ? 'user' : 'assistant',
+      kind: latest?.kind ?? 'assistant',
+      sender: latest?.sender,
       typist: latest?.typist,
       time,
       text: (needsInput ? detail : latest?.text) ?? t('channels.noMessages', 'No messages yet.')
