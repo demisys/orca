@@ -1,10 +1,13 @@
 import {
   addressKey,
   isAgentChannel,
+  mergeChannelReads,
+  type ChannelReadStamps,
   type AgentChannel,
   type ChannelMember
 } from '../../../../../shared/agent-session/agent-channels'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
+import { applyChannelReceipt } from '@/components/native-chat/drafts/native-chat-channel-receipt'
 import { channelDraftScopeKey } from '@/components/native-chat/drafts/native-chat-draft-scope'
 import {
   readNativeChatComposerDraft,
@@ -24,7 +27,7 @@ export type ChannelDraft = {
 
 export type ChannelSlice = {
   agentChannels: AgentChannel[]
-  agentChannelReadStamps: Record<string, Record<string, string>>
+  agentChannelReadStamps: ChannelReadStamps
   recordChannelReads: (id: string, stamps: Map<string, string>) => void
   selectedChannelId: string | null
   channelDrafts: Record<string, ChannelDraft>
@@ -41,29 +44,28 @@ export function hydrateAgentChannels(ui: PersistedUIState) {
     : []
   return {
     agentChannels,
-    agentChannelReadStamps: channelReadStampsForMembers(agentChannels, ui.agentChannelReadStamps)
+    agentChannelReadStamps: mergeChannelReads(agentChannels, ui.agentChannelReadStamps)
   }
-}
-
-function channelReadStampsForMembers(
-  channels: AgentChannel[],
-  marks: ChannelSlice['agentChannelReadStamps'] | undefined
-) {
-  const result: ChannelSlice['agentChannelReadStamps'] = {}
-  for (const channel of channels) {
-    const saved = marks?.[channel.id]
-    if (!saved) {
-      continue
-    }
-    const entries = channel.members.map(addressKey).filter((key) => typeof saved[key] === 'string')
-    if (entries.length) {
-      result[channel.id] = Object.fromEntries(entries.map((key) => [key, saved[key]]))
-    }
-  }
-  return result
 }
 
 export function createChannelActions(set: UISliceSet, get: UISliceGet): ChannelSlice {
+  function restoreChannelDraft(id: string) {
+    const scope = channelDraftScopeKey(id)
+    const { text, channelRecipients } = readNativeChatComposerDraft(scope)
+    const { channelDrafts, agentChannels } = get()
+    const draft = channelDrafts[id]
+    if (
+      !agentChannels.some((c) => c.id === id) ||
+      ((draft?.text ?? '') === text &&
+        (draft?.recipients.length ? draft.recipients : undefined) === channelRecipients)
+    ) {
+      return
+    }
+    set({
+      channelDrafts: { ...channelDrafts, [id]: { text, recipients: channelRecipients ?? [] } }
+    })
+  }
+
   return {
     agentChannels: [],
     agentChannelReadStamps: {},
@@ -99,7 +101,7 @@ export function createChannelActions(set: UISliceSet, get: UISliceGet): ChannelS
       if (agentChannels === current.agentChannels) {
         return
       }
-      const agentChannelReadStamps = channelReadStampsForMembers(
+      const agentChannelReadStamps = mergeChannelReads(
         agentChannels,
         current.agentChannelReadStamps
       )
@@ -120,9 +122,17 @@ export function createChannelActions(set: UISliceSet, get: UISliceGet): ChannelS
       if (!state.agentChannels.some((c) => c.id === id)) {
         return
       }
+      const previous = state.channelDrafts[id]
+      const scope = channelDraftScopeKey(id)
       set({ channelDrafts: { ...state.channelDrafts, [id]: draft } })
+      if (previous?.sending && (draft.sending || draft.error || draft.notice)) {
+        if (!applyChannelReceipt(scope, previous, draft.recipients)) {
+          restoreChannelDraft(id)
+        }
+        return
+      }
       updateNativeChatComposerDraft(
-        channelDraftScopeKey(id),
+        scope,
         {
           text: draft.text,
           channelRecipients: draft.recipients.length ? draft.recipients : undefined
@@ -131,24 +141,10 @@ export function createChannelActions(set: UISliceSet, get: UISliceGet): ChannelS
       )
     },
     watchChannelDraft: (id) => {
-      const scope = channelDraftScopeKey(id)
-      const restore = () => {
-        const { text, channelRecipients } = readNativeChatComposerDraft(scope)
-        const { channelDrafts, agentChannels } = get()
-        const draft = channelDrafts[id]
-        if (
-          !agentChannels.some((c) => c.id === id) ||
-          ((draft?.text ?? '') === text &&
-            (draft?.recipients.length ? draft.recipients : undefined) === channelRecipients)
-        ) {
-          return
-        }
-        set({
-          channelDrafts: { ...channelDrafts, [id]: { text, recipients: channelRecipients ?? [] } }
-        })
-      }
-      restore()
-      return subscribeToNativeChatComposerDraft(scope, restore)
+      restoreChannelDraft(id)
+      return subscribeToNativeChatComposerDraft(channelDraftScopeKey(id), () =>
+        restoreChannelDraft(id)
+      )
     }
   }
 }

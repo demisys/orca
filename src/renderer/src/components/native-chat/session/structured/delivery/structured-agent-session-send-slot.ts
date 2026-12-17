@@ -51,6 +51,7 @@ export type StructuredAgentSessionSendInput = {
   targetSelection?: StructuredAgentSessionTargetSelection
   /** The caller keeps the text if it comes back, instead of the chat's composer. */
   callerKeepsText?: true
+  canIssue?: StructuredAgentSessionPendingSend['canIssue']
   usageLimitContinuationOfTurnItemId?: string
   /** Skills picked from the menu, by file; only to a host that takes them. */
   skills?: readonly AgentJournalSkillRef[]
@@ -133,6 +134,7 @@ export function takeStructuredAgentSessionSendSlot(
       ? { usageLimitContinuationOfTurnItemId: input.usageLimitContinuationOfTurnItemId }
       : {}),
     ...(input.callerKeepsText ? { callerKeepsText: true as const } : {}),
+    ...(input.canIssue ? { canIssue: input.canIssue } : {}),
     ...(input.replyCustody ? { replyCustody: input.replyCustody } : {}),
     ...(input.sentWhileStopping ? { sentWhileStopping: true as const } : {}),
     ...(attachments.some((attachment) => attachment.connectionId)

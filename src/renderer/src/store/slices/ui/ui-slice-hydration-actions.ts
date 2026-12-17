@@ -40,6 +40,7 @@ import {
 
 import {
   capturePersistedUIWriteBaseline,
+  rebaseChannelReads,
   diffPersistedUIWriteFields,
   PERSISTED_UI_WRITE_BASELINE_FIELDS
 } from './persisted-ui-write-baseline'
@@ -269,6 +270,11 @@ export function createUiHydrationActions(set: UISliceSet, _get: UISliceGet): Par
             Object.assign(hydrated, { [field]: local[field] })
           }
         }
+        hydrated.agentChannelReadStamps = rebaseChannelReads(
+          hydrated,
+          previousBaseline,
+          authoritative
+        )
         if (s.rightSidebarOpenBeforeBots !== null) {
           // A bot page keeps its own panel and tab; the workspace choices wait until bots are left.
           Object.assign(hydrated, {

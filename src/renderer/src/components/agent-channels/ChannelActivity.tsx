@@ -248,7 +248,7 @@ function Message({
       <div className={cn(message.kind === 'failure' && 'text-destructive')}>
         <Preview text={message.text} onExpand={onExpand} />
       </div>
-      {!user && chat && status && (
+      {(!user || overview) && chat && status && (
         <div className="mt-1 flex flex-wrap items-center gap-1">
           {!blocked && (
             <Button size="xs" variant="ghost-muted" onClick={() => onReply(member)}>
@@ -312,7 +312,8 @@ function activityMessages(row: MemberActivity, overview: boolean, t: Translate):
   return [
     {
       id: 'overview',
-      kind: 'assistant',
+      kind: latest?.kind === 'user' ? 'user' : 'assistant',
+      typist: latest?.typist,
       time,
       text: (needsInput ? detail : latest?.text) ?? t('channels.noMessages', 'No messages yet.')
     }

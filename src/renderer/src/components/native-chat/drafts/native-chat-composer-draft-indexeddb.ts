@@ -71,7 +71,7 @@ export function createIndexedDbNativeChatComposerDraftStorage(
         const next = apply(read.result)
         if (next) {
           drafts.put(next, scopeKey)
-        } else {
+        } else if (next === null) {
           drafts.delete(scopeKey)
         }
         transaction.commit?.()

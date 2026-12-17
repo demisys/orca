@@ -91,12 +91,16 @@ function confirm(scopeKey: string, change: UnconfirmedDraftChange): void {
       notifyScope(scopeKey)
     }
   }
-  pruneNativeChatComposerDraftJournal(scopeKey, change.at)
-  channel?.postMessage({ scopeKey })
-  completeDeferredRemovals(scopeKey, change.at)
+  publishNativeChatDraftWrite(scopeKey, change.at)
 }
 
-function markScopeRefused(scopeKey: string, error: unknown): void {
+export function publishNativeChatDraftWrite(scopeKey: string, at: number): void {
+  pruneNativeChatComposerDraftJournal(scopeKey, at)
+  channel?.postMessage({ scopeKey })
+  completeDeferredRemovals(scopeKey, at)
+}
+
+export function markScopeRefused(scopeKey: string, error: unknown): void {
   if (!refusedScopes.has(scopeKey)) {
     console.warn('[native-chat-drafts] a draft could not be saved; it is kept in memory', error)
     refusedScopes.add(scopeKey)
@@ -130,10 +134,10 @@ function persist(scopeKey: string): void {
       return false
     }
   )
-  track(scopeKey, written)
+  trackNativeChatDraftWrite(scopeKey, written)
 }
 
-function track(scopeKey: string, written: Promise<boolean>): void {
+export function trackNativeChatDraftWrite(scopeKey: string, written: Promise<boolean>): void {
   inFlight.add(written)
   const pending = scopeWrites.get(scopeKey) ?? new Set()
   scopeWrites.set(scopeKey, pending)
@@ -207,9 +211,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
     .then(
       () => {
         entry.committed = true
-        pruneNativeChatComposerDraftJournal(scopeKey, appendedAt)
-        channel?.postMessage({ scopeKey })
-        completeDeferredRemovals(scopeKey, appendedAt)
+        publishNativeChatDraftWrite(scopeKey, appendedAt)
         return true
       },
       (error: unknown) => {
@@ -217,7 +219,7 @@ function appendBeforeLoad(scopeKey: string, append: DraftAppend): void {
         return false
       }
     )
-  track(scopeKey, written)
+  trackNativeChatDraftWrite(scopeKey, written)
 }
 
 /** Coalesce deferred typing; persist immediate edits now, with pre-hydration edits replacing and appends replaying over loaded drafts. */

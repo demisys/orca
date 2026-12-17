@@ -1,3 +1,8 @@
+import {
+  mergeChannelReads,
+  type ChannelReadStamps,
+  type AgentChannel
+} from '../../../../../shared/agent-session/agent-channels'
 import type { PersistedUIState } from '../../../../../shared/orca-profiles/persisted-ui-state-types'
 import type { ActivityBarPosition } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
@@ -201,16 +206,47 @@ export function diffPersistedUIWriteFields(
   return changed as Partial<PersistedUIWriteBaseline>
 }
 
+function changedChannelReads(current: ChannelReadStamps, base?: ChannelReadStamps) {
+  const changes: ChannelReadStamps = {}
+  for (const [id, marks] of Object.entries(current)) {
+    const entries = Object.entries(marks).filter(([key, stamp]) => base?.[id]?.[key] !== stamp)
+    if (entries.length) {
+      changes[id] = Object.fromEntries(entries)
+    }
+  }
+  return changes
+}
+
+export function rebaseChannelReads(
+  hydrated: { agentChannels: AgentChannel[]; agentChannelReadStamps: ChannelReadStamps },
+  previous: PersistedUIWriteBaseline | null,
+  incoming: PersistedUIWriteBaseline
+) {
+  const local = hydrated.agentChannelReadStamps
+  if (!previous || local === incoming.agentChannelReadStamps) {
+    return local
+  }
+  const edits = changedChannelReads(local, previous.agentChannelReadStamps)
+  const rebased = mergeChannelReads(hydrated.agentChannels, incoming.agentChannelReadStamps, edits)
+  return persistedUIValuesEqual(rebased, local) ? local : rebased
+}
+
 /** Build wire patch key-by-key for excess-property checks; spreads could send renamed store fields and make strict paired UiUpdate reject all fields. */
 export function persistedUIWriteFieldsToWireUpdate(
-  fields: Partial<PersistedUIWriteBaseline>
+  fields: Partial<PersistedUIWriteBaseline>,
+  baseline?: PersistedUIWriteBaseline | null
 ): Partial<PersistedUIState> {
   const update: Partial<PersistedUIState> = {}
   for (const field of PERSISTED_UI_WRITE_BASELINE_FIELDS) {
     if (!(field in fields)) {
       continue
     }
-    if (field === 'showSleepingWorkspaces') {
+    if (field === 'agentChannelReadStamps') {
+      update.agentChannelReadStamps = changedChannelReads(
+        fields.agentChannelReadStamps ?? {},
+        baseline?.agentChannelReadStamps
+      )
+    } else if (field === 'showSleepingWorkspaces') {
       // The mirror keeps the positive form; the durable file keeps the hide form.
       update.hideSleepingWorkspaces = fields.showSleepingWorkspaces !== true
     } else if (field === 'filterRepoIds') {

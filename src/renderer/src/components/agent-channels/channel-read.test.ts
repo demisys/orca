@@ -16,7 +16,8 @@ it('does not resend stale membership over another window’s changes when markin
     worktreeId: 'folder:app',
     sessionId: 'chat'
   } as const
-  const channel = { id: 'one', name: 'Mobile', members: [member] }
+  const second = { ...member, alias: 'Android', sessionId: 'other' }
+  const channel = { id: 'one', name: 'Mobile', members: [member, second] }
   const peer = { id: 'two', name: 'Server', members: [] }
   try {
     initial.hydratePersistedUI(makePersistedUI({ agentChannels: [channel] }), 'startup')
@@ -33,12 +34,25 @@ it('does not resend stale membership over another window’s changes when markin
         }
       }
     ])
-    initial.hydratePersistedUI(makePersistedUI({ agentChannels: [channel, peer] }), 'sync')
+    initial.hydratePersistedUI(
+      makePersistedUI({
+        agentChannels: [channel, peer],
+        agentChannelReadStamps: {
+          one: { '["local","folder:app","other"]': 'idle:20::' }
+        }
+      }),
+      'sync'
+    )
     const state = useAppStore.getState()
     const patch = persistedUIWriteFieldsToWireUpdate(
-      diffPersistedUIWriteFields(state, state.persistedUIWriteBaseline!)
+      diffPersistedUIWriteFields(state, state.persistedUIWriteBaseline!),
+      state.persistedUIWriteBaseline
     )
     expect(patch.agentChannels).toBeUndefined()
+    expect(state.agentChannelReadStamps.one).toEqual({
+      '["local","folder:app","other"]': 'idle:20::',
+      '["local","folder:app","chat"]': 'idle:10::'
+    })
     expect(patch.agentChannelReadStamps).toEqual({
       one: { '["local","folder:app","chat"]': 'idle:10::' }
     })

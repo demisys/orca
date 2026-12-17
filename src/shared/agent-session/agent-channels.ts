@@ -67,3 +67,28 @@ export function isAgentChannel(channel: unknown): channel is AgentChannel {
     new Set(channel.members.map((m) => m.alias.toLowerCase())).size === channel.members.length
   )
 }
+
+export type ChannelReadStamps = Record<string, Record<string, string>>
+
+// A read updates one address. Removing a member, not an absent read, retires its mark.
+export function mergeChannelReads(
+  channels: AgentChannel[],
+  existing?: ChannelReadStamps,
+  changes?: ChannelReadStamps
+): ChannelReadStamps {
+  const result: ChannelReadStamps = {}
+  for (const { id, members } of channels) {
+    const marks: Record<string, string> = {}
+    for (const member of members) {
+      const key = addressKey(member)
+      const stamp = changes?.[id]?.[key] ?? existing?.[id]?.[key]
+      if (typeof stamp === 'string') {
+        marks[key] = stamp
+      }
+    }
+    if (Object.keys(marks).length) {
+      result[id] = marks
+    }
+  }
+  return result
+}

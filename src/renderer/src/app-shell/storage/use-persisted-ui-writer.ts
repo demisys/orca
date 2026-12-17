@@ -120,7 +120,7 @@ function createPersistedUIWriteController(): PersistedUIWriteController {
     state.notePersistedUIWriteStarted(fields)
     let request: Promise<void>
     try {
-      const updates = persistedUIWriteFieldsToWireUpdate(changed)
+      const updates = persistedUIWriteFieldsToWireUpdate(changed, baseline)
       if (baseline && marks) {
         const ui: Window['api']['ui'] & {
           setPersistedUIWithAck?: WebUiApi['setPersistedUIWithAck']

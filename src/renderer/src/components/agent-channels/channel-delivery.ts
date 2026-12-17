@@ -6,9 +6,14 @@ import { sendStructuredAgentSessionMessage } from '../native-chat/session/struct
 import type { ChannelDraft } from '@/store/slices/ui/ui-slice-agent-channels'
 import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY as QUEUE } from '../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { newChatPermissionModeForSettings } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ChannelMember } from '../../../../shared/agent-session/agent-channels'
 import { ensureLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import {
+  readRuntimeHostContact,
+  runtimeHostContactRegainedSince
+} from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { readStructuredChatHostPermissionVerdict } from '@/runtime/native-chat/host-capabilities/structured-chat-host-permission'
 import { hostPermissionRefusedText } from '@/lib/agent-session/launch/structured-agent-session-launch-permission-notice'
@@ -29,18 +34,26 @@ function unavailable() {
   return translate('channels.unavailable', 'A selected chat is unavailable. Nothing was sent.')
 }
 
+function captureHostCheck(target: RuntimeClientTarget) {
+  if (target.kind === 'local') {
+    return () => true
+  }
+  const { environmentId } = target
+  const registration = getRuntimeEnvironmentRegistration(environmentId)
+  const contact = readRuntimeHostContact(environmentId)
+  return () =>
+    getRuntimeEnvironmentRegistration(environmentId) === registration &&
+    !runtimeHostContactRegainedSince(contact, environmentId)
+}
+
 async function checkRecipient(id: string, member: ChannelMember) {
   const target = structuredAgentSessionTargetForHost(member.executionHostId)
   const agent = availableStatus(id, member)?.agent
   if (!target || !agent) {
     return unavailable()
   }
-  const registration = () =>
-    target.kind === 'environment'
-      ? getRuntimeEnvironmentRegistration(target.environmentId)
-      : undefined
+  const sameHost = captureHostCheck(target)
   const permission = () => newChatPermissionModeForSettings(agent, useAppStore.getState().settings)
-  const host = registration()
   const requested = permission()
   const [verdict, queues] = await Promise.all([
     readStructuredChatHostPermissionVerdict(target, agent, requested),
@@ -57,16 +70,18 @@ async function checkRecipient(id: string, member: ChannelMember) {
   return {
     target,
     queues,
-    validate() {
+    validate(clientMessageId?: string) {
       const status = availableStatus(id, member)
-      if (registration() !== host || permission() !== requested || status?.agent !== agent) {
+      if (!sameHost() || permission() !== requested || status?.agent !== agent) {
         return unavailable()
       }
       if (
         !queues &&
         ((status.status !== null && status.status !== 'idle') ||
           status.awaitsAnswer ||
-          getStructuredAgentSessionPendingSends(member.sessionId).length)
+          getStructuredAgentSessionPendingSends(member.sessionId).some(
+            (pending) => pending.clientMessageId !== clientMessageId
+          ))
       ) {
         return translate(
           'channels.cannotQueue',
@@ -93,7 +108,7 @@ export async function sendChannelDraft(id: string, draft: ChannelDraft) {
   ) {
     return
   }
-  const sending = { text, recipients, sending: true }
+  let sending = { text, recipients, sending: true }
   appStoreActions.setChannelDraft(id, sending)
   const targets = await Promise.all(
     recipients.map((member) => checkRecipient(id, member).catch(unavailable))
@@ -121,13 +136,22 @@ export async function sendChannelDraft(id: string, draft: ChannelDraft) {
           sessionId: member.sessionId,
           text: text.trim(),
           callerKeepsText: true,
+          canIssue: (clientMessageId) => checked.validate(clientMessageId) === null,
           delivery: checked.queues ? 'queue-if-active' : undefined
         })
         if (!sent) {
           return 'returned'
         }
         const { outcome, disposition } = await sent.settlement
-        return outcome === 'recorded' && disposition === 'queued' ? 'queued' : outcome
+        if (outcome !== 'recorded') {
+          return outcome
+        }
+        // Checkpoint receipts independently: a slow peer may still be waiting for its fence at quit.
+        if (useAppStore.getState().channelDrafts[id] === sending && sending.recipients.length > 1) {
+          sending = { ...sending, recipients: sending.recipients.filter((r) => r !== member) }
+          appStoreActions.setChannelDraft(id, sending)
+        }
+        return disposition === 'queued' ? 'queued' : 'recorded'
       } catch {
         return 'unconfirmed'
       }
@@ -136,10 +160,7 @@ export async function sendChannelDraft(id: string, draft: ChannelDraft) {
   if (useAppStore.getState().channelDrafts[id] !== sending) {
     return
   }
-  const remaining = recipients.filter(
-    (_, index) => results[index] !== 'recorded' && results[index] !== 'queued'
-  )
-  if (!remaining.length) {
+  if (results.every((result) => result === 'recorded' || result === 'queued')) {
     const queued = recipients.filter((_, index) => results[index] === 'queued')
     const notice = queued.length
       ? translate('channels.queued', 'Queued for {{names}}', {
@@ -160,5 +181,5 @@ export async function sendChannelDraft(id: string, draft: ChannelDraft) {
         'channels.failed',
         'Not sent to the remaining recipients. Check their chats and try again.'
       )
-  appStoreActions.setChannelDraft(id, { recipients: remaining, text, error })
+  appStoreActions.setChannelDraft(id, { recipients: sending.recipients, text, error })
 }

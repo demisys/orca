@@ -58,10 +58,10 @@ export type NativeChatComposerDraftStorage = {
   read(scopeKey: string): Promise<unknown>
   write(scopeKey: string, draft: StoredNativeChatComposerDraft): Promise<void>
   remove(scopeKeys: readonly string[]): Promise<void>
-  /** Reads the stored record and writes what `apply` makes of it, as one change. */
+  /** Atomically replace, delete (null), or leave the current record untouched (undefined). */
   update(
     scopeKey: string,
-    apply: (stored: unknown) => StoredNativeChatComposerDraft | null
+    apply: (stored: unknown) => StoredNativeChatComposerDraft | null | undefined
   ): Promise<void>
 }
 
@@ -91,7 +91,7 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
     },
     update: (
       scopeKey: string,
-      apply: (stored: unknown) => StoredNativeChatComposerDraft | null
+      apply: (stored: unknown) => StoredNativeChatComposerDraft | null | undefined
     ) => {
       if (storage.refuseWrites) {
         return Promise.reject(new DOMException('refused', 'QuotaExceededError'))
@@ -99,7 +99,7 @@ export function createMemoryNativeChatComposerDraftStorage(): NativeChatComposer
       const next = apply(drafts.get(scopeKey))
       if (next) {
         drafts.set(scopeKey, next)
-      } else {
+      } else if (next === null) {
         drafts.delete(scopeKey)
       }
       return Promise.resolve()

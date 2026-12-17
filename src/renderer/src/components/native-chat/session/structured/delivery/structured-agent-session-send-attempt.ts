@@ -155,14 +155,14 @@ export async function attemptStructuredAgentSessionSend(args: {
       const { skills: _skills, ...compatibleBody } = body
       body = compatibleBody
     }
+    if (args.abandoned()) {
+      return null
+    }
+    if ((fence === null && !shared) || (entry.canIssue && !entry.canIssue(entry.clientMessageId))) {
+      return { kind: 'not-sent', parts: NOT_SENT }
+    }
   } catch (error) {
     return args.abandoned() ? null : { kind: 'not-sent', parts: notSentParts(error) }
-  }
-  if (args.abandoned()) {
-    return null
-  }
-  if (fence === null && !shared) {
-    return { kind: 'not-sent', parts: NOT_SENT }
   }
   args.beforeIssue()
   const params = structuredAgentSessionMessageSendMutation({
