@@ -104,18 +104,39 @@ const history = [14, 23, 32, 36, 65, 72, 92, 17, 25, 34, 48, 60, 67, 41, 52, 61]
   })
 )
 
-export const turns = defineFixture({
-  width: 390,
-  render: () => (
-    <div className="flex h-96 items-end justify-end bg-background p-4">
-      <NativeChatContextUsageRing
-        usage={summarizeContextUsage({ ...history.at(-1)!, history, categories: [] })}
-      />
-    </div>
-  ),
-  interact: (frame) => {
-    frame
-      .querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')
-      ?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
-  }
-})
+function historyFixture(astraAgeMinutes?: number) {
+  return defineFixture({
+    width: 390,
+    render: () => (
+      <div className="flex h-108 items-end justify-end bg-background p-4">
+        <NativeChatContextUsageRing
+          showMiniChart={astraAgeMinutes === undefined}
+          usage={summarizeContextUsage({
+            ...history.at(-1)!,
+            history,
+            categories: [],
+            promptCache:
+              astraAgeMinutes === undefined
+                ? undefined
+                : {
+                    kind: 'warm',
+                    estimated: true,
+                    ttlSeconds: 1800,
+                    refreshedAt: Date.now() - astraAgeMinutes * MINUTE
+                  }
+          })}
+        />
+      </div>
+    ),
+    interact: (frame) => {
+      frame
+        .querySelector<HTMLButtonElement>('button[data-native-chat-context-usage]')
+        ?.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+    }
+  })
+}
+
+export const turns = historyFixture()
+export const astra = historyFixture(0)
+export const astraExpiring = historyFixture(26)
+export const astraCold = historyFixture(30)

@@ -63,7 +63,7 @@ const MAX_CONTEXT_PART_BYTES: Record<keyof AgentSessionContextUsage, number> = (
       })),
       capturedAt: number
     },
-    promptCache: { kind: 'warm', ttlSeconds: number, refreshedAt: number }
+    promptCache: { kind: 'warm', ttlSeconds: number, refreshedAt: number, estimated: true }
   }
   return {
     window: jsonBytes(worst.window),

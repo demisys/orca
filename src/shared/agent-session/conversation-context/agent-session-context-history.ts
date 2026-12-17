@@ -5,10 +5,14 @@ import {
   isAgentSessionCompactionRow,
   type AgentSessionCompactionTokens
 } from './agent-session-compaction'
-import type {
-  AgentSessionContextUsage,
-  AgentSessionContextUsed,
-  AgentSessionContextWindow
+import {
+  MAX_CONTEXT_HISTORY_POINTS,
+  type AgentSessionContextPoint,
+  type AgentSessionProviderReading,
+  sameAgentSessionContextUsage,
+  type AgentSessionContextUsage,
+  type AgentSessionContextUsed,
+  type AgentSessionContextWindow
 } from './agent-session-context-usage'
 
 type HistoryRow = Pick<
@@ -64,4 +68,51 @@ export function mergeContextHistory(
     }
   }
   return [...rows.values()].sort(compareAgentJournalItems)
+}
+
+/** A provider can report several responses and edits before Orca closes a single chat turn. */
+export function providerContextHistory(
+  loaded: readonly AgentJournalRenderItem[],
+  journal: AgentSessionContextHistory | undefined,
+  current: AgentSessionContextUsage,
+  external: readonly AgentSessionContextPoint[] = []
+): AgentSessionContextPoint[] | undefined {
+  const readings = current.used?.kind === 'estimate' ? current.used.provider?.readings : undefined
+  const windowTokens = current.window?.tokens
+  if (!readings?.length || !windowTokens) {
+    return undefined
+  }
+  const first = readings[0]
+  const prior: AgentSessionProviderReading[] = []
+  for (const { used, window } of mergeContextHistory(loaded, journal)) {
+    if (used?.kind !== 'estimate' || !used.provider || window?.tokens !== windowTokens) {
+      continue
+    }
+    if (sameAgentSessionContextUsage({ used }, { used: current.used })) {
+      break
+    }
+    const tail = used.provider.readings.at(-1)
+    // Manual compaction is a separate chat turn with the same number as the preceding request.
+    if (tail && (tail.turn < first.turn || (tail.turn === first.turn && first.change))) {
+      prior.push(...used.provider.readings)
+    }
+  }
+  const points = [...prior, ...readings].slice(-MAX_CONTEXT_HISTORY_POINTS).map((point) => ({
+    ...point,
+    windowTokens,
+    estimated: true,
+    percentage: Math.round((100 * point.usedTokens) / windowTokens)
+  }))
+  if (!external.length || points.length === MAX_CONTEXT_HISTORY_POINTS) {
+    return points
+  }
+  // Use the file only to fill missing readings; a truncated tail cannot replace a longer live series.
+  const key = (point: AgentSessionContextPoint) => `${point.turn}:${point.change ?? ''}`
+  const known = new Set(points.map(key))
+  const last = points.at(-1)!
+  const missing = external.filter(
+    (point) =>
+      point.windowTokens === windowTokens && point.turn <= last.turn && !known.has(key(point))
+  )
+  return [...missing, ...points].sort((a, b) => a.turn - b.turn).slice(-MAX_CONTEXT_HISTORY_POINTS)
 }

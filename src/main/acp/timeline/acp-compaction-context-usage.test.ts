@@ -8,6 +8,7 @@ import {
 } from '../acp-dialects/antigravity-dialect'
 import { FREEHAND_ACP_DIALECT } from '../acp-dialects/freehand-dialect'
 import { OMP_ACP_DIALECT } from '../acp-dialects/omp-dialect'
+import { selectStructuredAgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/structured-agent-session-context-usage'
 import { AcpTimelineTranslator } from './acp-timeline-translator'
 
 const SESSION = 'session-1'
@@ -40,6 +41,63 @@ function compact(lane: AcpTimelineTranslator, frames: unknown[]) {
 const ompLane = () => new AcpTimelineTranslator({ sessionId: SESSION, dialect: OMP_ACP_DIALECT })
 
 describe('ACP compaction context usage', () => {
+  it('keeps the original Astra request clock across ACP replay, then clears it on compaction', () => {
+    const lane = new AcpTimelineTranslator({ sessionId: SESSION, dialect: FREEHAND_ACP_DIALECT })
+    const reading = (used: number, meta: Record<string, unknown>) =>
+      update({
+        sessionUpdate: 'usage_update',
+        size: 272000,
+        used,
+        _meta: { 'freehand/usage': { turn: 5, model: 'gpt-6.3-astra', ...meta } }
+      })
+    const frame = reading(213000, {
+      kind: 'model_call',
+      capturedAt: 1700000015000,
+      requestedAt: 1700000000000,
+      cachedTokens: 196000,
+      cacheWriteTokens: 16000
+    })
+    lane.beginLoad()
+    lane.notification('session/update', frame, 1700000500000)
+    const [replay] = lane.finishLoad()
+    expect(replay).toMatchObject({
+      type: 'context.usage',
+      usage: {
+        used: {
+          capturedAt: 1700000015000,
+          provider: {
+            readings: [{ turn: 5, usedTokens: 213000 }],
+            promptCache: {
+              kind: 'warm',
+              ttlSeconds: 1800,
+              refreshedAt: 1700000000000,
+              estimated: true
+            }
+          }
+        }
+      }
+    })
+    lane.openPrompt('compact-1', 1700000510000, 'compact:1')
+    const [event] = lane.notification(
+      'session/update',
+      reading(39000, {
+        kind: 'compaction',
+        capturedAt: 1700000520000,
+        tokensBefore: 213000
+      }),
+      1700000520010
+    )
+    if (replay.type !== 'context.usage' || event.type !== 'context.usage') {
+      throw new Error('Missing usage reading')
+    }
+    expect(
+      selectStructuredAgentSessionContextUsage([], { current: replay.usage }, null, event.usage)
+    ).toMatchObject({
+      usedTokens: 39000,
+      promptCache: { kind: 'cold', capturedAt: 1700000520000 }
+    })
+  })
+
   it('takes the estimated size from Freehand’s manual compaction receipt', () => {
     const lane = new AcpTimelineTranslator({ sessionId: SESSION, dialect: FREEHAND_ACP_DIALECT })
     expect(

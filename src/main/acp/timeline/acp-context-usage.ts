@@ -1,4 +1,6 @@
 import {
+  MAX_CONTEXT_HISTORY_POINTS,
+  type AgentSessionProviderUsage,
   sameAgentSessionContextUsageFacts,
   type AgentSessionContextUsage,
   type AgentSessionContextUsed
@@ -8,7 +10,8 @@ import type {
   ProviderTimelineJoin
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 
-import type { AcpDialect, AcpDialectNotification } from '../acp-dialects/acp-dialect'
+import type { AcpContextDialect } from '../acp-dialects/acp-context-dialect'
+import type { AcpDialectNotification } from '../acp-dialects/acp-dialect'
 import type { SessionUpdate, UsageUpdate } from '../generated/acp-protocol.generated'
 
 export class AcpContextTimeline {
@@ -18,6 +21,8 @@ export class AcpContextTimeline {
   private lastEmitted?: { turn: string | undefined; usage: AgentSessionContextUsage }
   private responded = false
   private reportsUsed = false
+
+  constructor(private readonly promptTurn: () => string | undefined) {}
 
   beginLoad(hasPrompt = false): void {
     if (hasPrompt || this.loading) {
@@ -45,7 +50,7 @@ export class AcpContextTimeline {
   models(
     models: unknown,
     at: number,
-    dialect: AcpDialect,
+    dialect: AcpContextDialect,
     join: ProviderTimelineJoin
   ): ProviderTimelineEvent[] {
     const tokens = dialect.contextWindow?.(models)
@@ -56,7 +61,7 @@ export class AcpContextTimeline {
   promptResult(
     meta: unknown,
     at: number,
-    dialect: AcpDialect,
+    dialect: AcpContextDialect,
     thread: string
   ): ProviderTimelineEvent[] {
     const usage = dialect.promptUsage?.(meta, at)
@@ -69,7 +74,7 @@ export class AcpContextTimeline {
       Extract<AcpDialectNotification, { disposition: 'map' }>,
       'usage' | 'responded' | 'billedUsed'
     >,
-    dialect: AcpDialect,
+    dialect: AcpContextDialect,
     join: ProviderTimelineJoin,
     compacting: boolean
   ): ProviderTimelineEvent[] {
@@ -85,12 +90,22 @@ export class AcpContextTimeline {
 
   private live(
     usage: AgentSessionContextUsage | undefined,
-    dialect: AcpDialect,
+    dialect: AcpContextDialect,
     join: ProviderTimelineJoin
   ): ProviderTimelineEvent[] {
     // Only the used count is a seed before the first response; window changes still apply.
     const seed = dialect.usageAwaitsResponse && !this.responded
     return this.update(seed ? windowUsage(usage) : usage, join)
+  }
+
+  private withWindow(usage: AgentSessionContextUsage): AgentSessionContextUsage {
+    if (usage.window && usage.window.tokens > 0) {
+      this.window = usage.window
+    }
+    return {
+      ...(usage.used ? { used: usage.used } : {}),
+      ...(this.window ? { window: this.window } : {})
+    }
   }
 
   update(
@@ -100,45 +115,54 @@ export class AcpContextTimeline {
     if (!usage) {
       return []
     }
-    const validWindow = usage.window && usage.window.tokens > 0 ? usage.window : undefined
-    this.window = validWindow ?? this.window
-    const merged: AgentSessionContextUsage = {
-      ...(usage.used ? { used: usage.used } : {}),
-      ...(this.window ? { window: this.window } : {})
-    }
+    const merged = this.withWindow(usage)
     if (!merged.used && !merged.window) {
       return []
     }
+    // Manual compaction joins the host's turn without a provider key.
+    const turn = join.turn ?? this.promptTurn()
     if (
       this.lastEmitted &&
-      this.lastEmitted.turn === join.turn &&
+      this.lastEmitted.turn === turn &&
       sameAgentSessionContextUsageFacts(this.lastEmitted.usage, merged)
     ) {
       return []
     }
-    this.lastEmitted = { turn: join.turn, usage: merged }
+    const previous = this.lastEmitted?.usage.used
+    const next = merged.used
+    if (
+      turn &&
+      this.lastEmitted?.turn === turn &&
+      previous?.kind === 'estimate' &&
+      previous.provider &&
+      next?.kind === 'estimate' &&
+      next.provider
+    ) {
+      // A turn revision replaces its predecessor, including during a live tool loop.
+      const readings = [...previous.provider.readings, ...next.provider.readings].slice(
+        -MAX_CONTEXT_HISTORY_POINTS
+      )
+      merged.used = { ...next, provider: { ...next.provider, readings } }
+    }
+    this.lastEmitted = { turn, usage: merged }
     return [{ type: 'context.usage', usage: merged, join }]
   }
 
-  /** Retain only context-window information from replayed history. */
+  /** Preserve the original request clock rather than refreshing the cache on replay. */
   history(
+    dialect: AcpContextDialect,
     update: SessionUpdate | undefined,
     usage: AgentSessionContextUsage | undefined,
     at: number,
     join: ProviderTimelineJoin
   ): ProviderTimelineEvent[] {
     const windowUpdate =
-      update?.sessionUpdate === 'usage_update' ? acpWindowUsage(update, at) : undefined
+      update?.sessionUpdate === 'usage_update' ? acpWindowUsage(update, at, dialect) : undefined
     const next = usage && windowUpdate ? { ...usage, ...windowUpdate } : (windowUpdate ?? usage)
     if (!next) {
       return []
     }
-    const validWindow = next.window && next.window.tokens > 0 ? next.window : undefined
-    this.window = validWindow ?? this.window
-    const sanitized: AgentSessionContextUsage = {
-      ...(next.used ? { used: next.used } : {}),
-      ...(this.window ? { window: this.window } : {})
-    }
+    const sanitized = this.withWindow(next)
     if (!sanitized.used && !sanitized.window) {
       return []
     }
@@ -161,17 +185,27 @@ export class AcpContextTimeline {
   }
 }
 
-export function acpWindowUsage(update: UsageUpdate, at: number): AgentSessionContextUsage {
+export function acpWindowUsage(
+  update: UsageUpdate,
+  at: number,
+  dialect: AcpContextDialect
+): AgentSessionContextUsage {
+  const { capturedAt = at, provider } = dialect.usageMetadata?.(update) ?? {}
   return {
-    window: { tokens: update.size, capturedAt: at },
-    used: acpUsedEstimate(update.used, at)
+    window: { tokens: update.size, capturedAt },
+    used: acpUsedEstimate(update.used, capturedAt, provider)
   }
 }
 
-export function acpUsedEstimate(tokens: number, at: number): AgentSessionContextUsed {
+export function acpUsedEstimate(
+  tokens: number,
+  at: number,
+  provider?: AgentSessionProviderUsage
+): AgentSessionContextUsed {
   return {
     kind: 'estimate',
     capturedAt: at,
+    ...(provider ? { provider } : {}),
     usage: {
       inputTokens: tokens,
       cacheReadInputTokens: 0,

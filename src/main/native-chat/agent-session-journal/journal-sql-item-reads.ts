@@ -54,7 +54,7 @@ export type JournalSqlItemRead =
   | { kind: 'canonical-item-ids'; itemIds: readonly string[] }
   | { kind: 'context-floor' }
   | { kind: 'running-turn'; root?: true }
-  | { kind: 'context-usage' }
+  | { kind: 'context-usage'; requireWindow?: true }
   | { kind: 'thread-goal-source' }
   | { kind: 'claude-snapshot' }
   | { kind: 'named-turn'; turnId: string }
@@ -202,7 +202,10 @@ export function readJournalDomainItems(
       }
     }
     case 'context-usage':
-      return { kind: 'context-usage', usage: readJournalContextUsage(db, target) }
+      return {
+        kind: 'context-usage',
+        usage: readJournalContextUsage(db, target, operation.requireWindow)
+      }
     case 'claude-snapshot':
       return {
         kind: 'claude-snapshot',

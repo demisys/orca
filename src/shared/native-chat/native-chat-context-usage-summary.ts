@@ -38,13 +38,14 @@ export function contextUsageRingReadout(usage: NativeChatContextUsageSummary): {
   }
 }
 
-/** The last fifth of the TTL; whole minutes for both the 5m and 1h TTLs. */
+/** Warn during the last fifth of the TTL. */
 const EXPIRING_SHARE = 0.2
 const MINUTE_MS = 60_000
 
 export type PromptCacheReadout =
   | {
       state: 'warm' | 'expiring'
+      estimated?: true
       expiresAt: number
       ttlSeconds: number
       /** Rounded up, so the last minute reads 1 rather than 0. */
@@ -52,29 +53,45 @@ export type PromptCacheReadout =
       /** When `minutesLeft` (and with it `state`) next changes. */
       nextChangeAt: number
     }
-  | { state: 'cold' }
+  | { state: 'cold'; estimated?: true }
 
 export function promptCacheReadout(
   cache: AgentSessionPromptCache,
   now: number
 ): PromptCacheReadout {
+  const estimate = cache.estimated ? { estimated: true as const } : {}
   if (cache.kind === 'cold') {
-    return { state: 'cold' }
+    return { state: 'cold', ...estimate }
   }
   const ttlMs = cache.ttlSeconds * 1000
   const expiresAt = cache.refreshedAt + ttlMs
   // Clamped so a host clock ahead of this one never reads past the TTL.
   const leftMs = Math.min(expiresAt - now, ttlMs)
   if (leftMs <= 0) {
-    return { state: 'cold' }
+    return { state: 'cold', ...estimate }
   }
   const minutesLeft = Math.ceil(leftMs / MINUTE_MS)
   return {
+    ...estimate,
     state: leftMs <= ttlMs * EXPIRING_SHARE ? 'expiring' : 'warm',
     expiresAt,
     ttlSeconds: cache.ttlSeconds,
     minutesLeft,
     nextChangeAt: expiresAt - (minutesLeft - 1) * MINUTE_MS
+  }
+}
+
+export function promptCacheExpiry(
+  cache: Exclude<PromptCacheReadout, { state: 'cold' }>,
+  locale: string
+) {
+  const time = new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(
+    cache.expiresAt
+  )
+  const seconds = cache.ttlSeconds
+  return {
+    time: cache.estimated ? `≈${time}` : time,
+    ttl: seconds >= 3600 ? `${Math.round(seconds / 3600)}h` : `${Math.round(seconds / 60)}m`
   }
 }
 

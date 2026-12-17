@@ -10,6 +10,7 @@ import {
   type AgentSessionContextPoint
 } from '../../shared/agent-session/conversation-context/agent-session-context-usage'
 import { isLegacyAgentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { freehandPromptCache } from './freehand-prompt-cache'
 import { acpUsedEstimate } from '../acp/timeline/acp-context-usage'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionOptionsResult } from '../../shared/agent-session/options/protocol/agent-session-options-result'
@@ -32,7 +33,7 @@ function parseRecord(line: string): Record<string, unknown> | undefined {
   }
 }
 
-/** Freehand's ACP does not report usage. Its journal has trace input totals without the request bodies. */
+/** Older Freehand servers report usage only in the session journal. */
 export async function readFreehandContextUsage(
   record: Pick<
     AgentSessionRecord,
@@ -67,6 +68,7 @@ export async function readFreehandContextUsage(
   }
   const history: AgentSessionContextPoint[] = []
   let capturedAt = 0
+  let promptCache: ReturnType<typeof freehandPromptCache>
   let scanned = 0
   await scanFileRegionsBackwardAsync(join(dir, 'log', 'journal.jsonl'), JOURNAL_LIMITS, (data) => {
     scanned += data.length
@@ -104,6 +106,18 @@ export async function readFreehandContextUsage(
       }
       if (history.length === 0 && typeof row.ts === 'number' && Number.isFinite(row.ts)) {
         capturedAt = Math.round(row.ts * 1000)
+        const latency = row.latency_s
+        promptCache = freehandPromptCache({
+          model: row.request_model ?? config?.model ?? row.model,
+          capturedAt,
+          requestedAt:
+            typeof latency === 'number' && latency >= 0
+              ? capturedAt - Math.round(latency * 1000)
+              : undefined,
+          cachedTokens: tokenCount(row.cached_tokens),
+          cacheWriteTokens: tokenCount(row.cache_write_tokens),
+          edited: change !== undefined
+        })
       }
       history.push({
         turn,
@@ -126,7 +140,17 @@ export async function readFreehandContextUsage(
   return {
     current: {
       window: { tokens: windowTokens, capturedAt },
-      used: acpUsedEstimate(latest.usedTokens, capturedAt)
+      used: acpUsedEstimate(latest.usedTokens, capturedAt, {
+        readings: [
+          {
+            turn: latest.turn,
+            usedTokens: latest.usedTokens,
+            change: latest.change,
+            tokensBefore: latest.tokensBefore
+          }
+        ],
+        promptCache
+      })
     },
     history: history.toReversed()
   }

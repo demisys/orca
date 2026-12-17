@@ -47,12 +47,31 @@ export type AgentSessionContextWindow = {
   capturedAt: number
 }
 
+/** Model calls and edits can share a chat turn, and even a provider turn number. */
+export type AgentSessionProviderReading = {
+  turn: number
+  usedTokens: number
+  change?: 'compaction' | 'trim'
+  tokensBefore?: number
+}
+
+export type AgentSessionProviderUsage = {
+  readings: AgentSessionProviderReading[]
+  /** Unlike an independent provider clock, this estimate is valid only for this reading. */
+  promptCache?: AgentSessionPromptCache
+}
+
 /** How much of the window is in use, as last learned. */
 export type AgentSessionContextUsed =
   | ({ kind: 'report' } & AgentSessionContextReport)
   /** The newest main-thread response, whatever its blocks: its input is the
    *  live context size. A subagent's measures its own window. */
-  | { kind: 'estimate'; usage: AgentSessionTokenUsage; capturedAt: number }
+  | {
+      kind: 'estimate'
+      usage: AgentSessionTokenUsage
+      capturedAt: number
+      provider?: AgentSessionProviderUsage
+    }
   /** The provider states only the share of its window in use, e.g. Kiro. */
   | { kind: 'percentage'; percentage: number; capturedAt: number }
   /** Compaction, a conversation reset or a model change: unknown until a response or report restates it. */
@@ -60,8 +79,8 @@ export type AgentSessionContextUsed =
 
 /** Main-thread prompt cache as of the newest response; cold after compaction, a reset or a model change. */
 export type AgentSessionPromptCache =
-  | { kind: 'warm'; ttlSeconds: number; refreshedAt: number }
-  | { kind: 'cold'; capturedAt: number }
+  | { kind: 'warm'; ttlSeconds: number; refreshedAt: number; estimated?: true }
+  | { kind: 'cold'; capturedAt: number; estimated?: true }
 
 /** Context facts on a turn row. An absent part says nothing. */
 export type AgentSessionContextUsage = {
@@ -92,7 +111,7 @@ function samePromptCache(
   if (left === right) {
     return true
   }
-  if (!left || !right || left.kind !== right.kind) {
+  if (!left || !right || left.kind !== right.kind || left.estimated !== right.estimated) {
     return false
   }
   if (left.kind === 'cold' && right.kind === 'cold') {
@@ -103,6 +122,31 @@ function samePromptCache(
     right.kind === 'warm' &&
     left.ttlSeconds === right.ttlSeconds &&
     left.refreshedAt === right.refreshedAt
+  )
+}
+
+function sameProviderUsage(
+  left: AgentSessionProviderUsage | undefined,
+  right: AgentSessionProviderUsage | undefined,
+  includeCapturedAt: boolean
+): boolean {
+  if (left === right) {
+    return true
+  }
+  if (!left || !right || left.readings.length !== right.readings.length) {
+    return false
+  }
+  return (
+    samePromptCache(left.promptCache, right.promptCache, includeCapturedAt) &&
+    left.readings.every((reading, index) => {
+      const other = right.readings[index]
+      return (
+        reading.turn === other.turn &&
+        reading.usedTokens === other.usedTokens &&
+        reading.change === other.change &&
+        reading.tokensBefore === other.tokensBefore
+      )
+    })
   )
 }
 
@@ -127,6 +171,7 @@ function sameContextUsed(
   }
   if (left.kind === 'estimate' && right.kind === 'estimate') {
     return (
+      sameProviderUsage(left.provider, right.provider, includeCapturedAt) &&
       left.usage.inputTokens === right.usage.inputTokens &&
       left.usage.cacheCreationInputTokens === right.usage.cacheCreationInputTokens &&
       left.usage.cacheReadInputTokens === right.usage.cacheReadInputTokens &&

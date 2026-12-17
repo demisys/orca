@@ -21,7 +21,7 @@ export type StructuredAgentDefinition = AgentSessionStoredAgent & {
   capabilities: AgentSessionCapabilities
   /** Starts queue-only until the running agent advertises its steering command. */
   liveSteerCommand?: true
-  /** Read usage from the provider instead of turn rows when its protocol has no usage events. */
+  /** Fallback for provider versions that do not publish usage on turn rows. */
   readContextUsage?: (
     record: AgentSessionConversationView
   ) => Promise<AgentSessionOptionsResult['contextUsage']>

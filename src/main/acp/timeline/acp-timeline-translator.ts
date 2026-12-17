@@ -59,7 +59,7 @@ export class AcpTimelineTranslator {
   private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
   readonly elicitations = new AcpUrlElicitations()
   readonly failures: AcpTurnFailures
-  private readonly context = new AcpContextTimeline()
+  private readonly context = new AcpContextTimeline(() => this.prompts.current?.turn)
   protected activeTurn?: string
   /** Sees each live update of the session's own before it joins a turn. */
   beforeUpdate?: (update: SessionUpdate | undefined) => void
@@ -177,7 +177,7 @@ export class AcpTimelineTranslator {
   contextModels = (models: unknown, at: number): ProviderTimelineEvent[] =>
     this.context.models(models, at, this.dialect, { thread: this.options.sessionId })
 
-  /** Discard loaded history except context-window information. */
+  /** Discard loaded history except context facts. */
   beginLoad = (): void => this.context.beginLoad(Boolean(this.prompts.current))
 
   finishLoad = (): ProviderTimelineEvent[] => this.context.finishLoad()
@@ -218,7 +218,9 @@ export class AcpTimelineTranslator {
     const markedReplay =
       (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
     if (markedReplay || (extension?.replay === undefined && loading)) {
-      return this.context.history(update, extension?.usage, at, { thread: this.options.sessionId })
+      return this.context.history(this.dialect, update, extension?.usage, at, {
+        thread: this.options.sessionId
+      })
     }
     this.beforeUpdate?.(this.ownership.messages.ownedBySettledTurn(update) ? undefined : update)
     const opens =

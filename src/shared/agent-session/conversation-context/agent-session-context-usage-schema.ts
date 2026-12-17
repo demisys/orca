@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import {
   MAX_CONTEXT_CATEGORIES,
+  MAX_CONTEXT_HISTORY_POINTS,
   MAX_CONTEXT_CATEGORY_NAME_CHARS,
   MAX_CONTEXT_MODEL_ID_CHARS,
   type AgentSessionContextUsage
@@ -21,6 +22,22 @@ const TokenUsage = lazyZodSchema(() =>
     cacheReadInputTokens: TokenCount,
     outputTokens: TokenCount
   })
+)
+
+const PromptCache = lazyZodSchema(() =>
+  z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('warm'),
+      ttlSeconds: z.number().finite().positive(),
+      refreshedAt: CapturedAt,
+      estimated: z.literal(true).optional()
+    }),
+    z.object({
+      kind: z.literal('cold'),
+      capturedAt: CapturedAt,
+      estimated: z.literal(true).optional()
+    })
+  ])
 )
 
 const Used = lazyZodSchema(() =>
@@ -43,24 +60,33 @@ const Used = lazyZodSchema(() =>
         .max(MAX_CONTEXT_CATEGORIES),
       capturedAt: CapturedAt
     }),
-    z.object({ kind: z.literal('estimate'), usage: TokenUsage, capturedAt: CapturedAt }),
+    z.object({
+      kind: z.literal('estimate'),
+      usage: TokenUsage,
+      capturedAt: CapturedAt,
+      provider: z
+        .object({
+          readings: z
+            .array(
+              z.object({
+                turn: z.int().nonnegative(),
+                usedTokens: z.int().nonnegative(),
+                change: z.enum(['compaction', 'trim']).optional(),
+                tokensBefore: z.int().nonnegative().optional()
+              })
+            )
+            .min(1)
+            .max(MAX_CONTEXT_HISTORY_POINTS),
+          promptCache: PromptCache.optional()
+        })
+        .optional()
+    }),
     z.object({
       kind: z.literal('percentage'),
       percentage: z.number().finite().nonnegative(),
       capturedAt: CapturedAt
     }),
     z.object({ kind: z.literal('unknown'), capturedAt: CapturedAt })
-  ])
-)
-
-const PromptCache = lazyZodSchema(() =>
-  z.discriminatedUnion('kind', [
-    z.object({
-      kind: z.literal('warm'),
-      ttlSeconds: z.number().finite().positive(),
-      refreshedAt: CapturedAt
-    }),
-    z.object({ kind: z.literal('cold'), capturedAt: CapturedAt })
   ])
 )
 

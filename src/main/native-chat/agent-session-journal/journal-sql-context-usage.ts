@@ -16,7 +16,8 @@ const TURNS = `FROM journal_items INDEXED BY journal_items_turn_marker
 /** One snapshot anchors both the recent graph and the head, even when the client paged out every turn. */
 export function readJournalContextUsage(
   db: Database.Database,
-  target: { sessionId: string; epoch: string }
+  target: { sessionId: string; epoch: string },
+  requireWindow = false
 ): AgentSessionJournalContext {
   const prefix = [target.sessionId, target.epoch] as const
   const floor = Number(
@@ -25,6 +26,16 @@ export function readJournalContextUsage(
     WHERE session_id=? AND epoch=? AND hidden=0 AND context_clear=1`)
       .get(...prefix)?.sequence ?? 0
   )
+  // Out-of-band sessions have no window facts; don't scan all their turns on every poll.
+  if (
+    requireWindow &&
+    !db
+      .prepare(`SELECT 1 FROM journal_items INDEXED BY journal_items_context_window
+    WHERE session_id=? AND epoch=? AND hidden=0 AND context_window=1 AND root=1 AND sequence>? LIMIT 1`)
+      .get(...prefix, floor)
+  ) {
+    return { current: {} }
+  }
   const turns: AgentJournalRenderItem[] = []
   let used = false
   let window = false

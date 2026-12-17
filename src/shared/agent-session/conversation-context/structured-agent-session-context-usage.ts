@@ -16,6 +16,7 @@ import {
 } from './agent-session-compaction'
 import {
   mergeContextHistory,
+  providerContextHistory,
   type AgentSessionContextHistory
 } from './agent-session-context-history'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
@@ -109,15 +110,29 @@ export function selectStructuredAgentContextUsage(
   )
   const loaded = latestStructuredAgentContextFacts(rows)
   const fallback = clearedSequence > minimumSequence ? undefined : wholeJournal
-  const persisted = { ...fallback, ...loaded }
+  const journal = fallback ? historySource?.journalHistory : undefined
+  const external = fallback && historySource?.history
+  const last = external?.at(-1)
+  const measured =
+    loaded.used?.kind === 'estimate' ? loaded.used.provider?.readings.at(-1) : undefined
+  // Legacy compaction receipts lack a window. Never replace a measured ACP call by timestamp alone.
+  const newerExternal =
+    !journal &&
+    last &&
+    fallback?.used &&
+    (measured
+      ? last.turn > measured.turn
+      : !loaded.used || fallback.used.capturedAt > loaded.used.capturedAt)
+  const persisted = newerExternal ? fallback : { ...fallback, ...loaded }
   const current = mergeLiveContextUsage(persisted, live)
   const usage = summarizeStructuredAgentContextFacts(current)
   if (!usage) {
     return null
   }
-  const journal = fallback ? historySource?.journalHistory : undefined
   const provider =
-    fallback && !loaded.used && current.used === fallback.used ? historySource?.history : undefined
+    !journal && external && current.used === fallback?.used
+      ? external
+      : providerContextHistory(rows, journal, current, external)
   // A paged transcript on an older host has no absolute turn numbers.
   if (historySource?.hasOlder && !journal && !provider) {
     return usage
@@ -171,7 +186,8 @@ function summarizeStructuredAgentContextFacts({
   window,
   promptCache
 }: AgentSessionContextUsage): StructuredAgentContextUsage | null {
-  const cache = promptCache ? { promptCache } : {}
+  const clock = fact?.kind === 'estimate' && fact.provider ? fact.provider.promptCache : promptCache
+  const cache = clock ? { promptCache: clock } : {}
   if (fact?.kind === 'report') {
     return {
       usedTokens: fact.usedTokens,
