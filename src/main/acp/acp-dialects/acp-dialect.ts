@@ -18,6 +18,7 @@ import type {
 } from '../../../shared/native-chat/native-chat-types'
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
+import type { AcpContextDialect } from './acp-context-dialect'
 import type { AcpModelCommand } from './acp-model-command-dialect'
 import type {
   StructuredAgentListedSelection,
@@ -222,7 +223,7 @@ export type AcpListedChatModel = {
 }
 
 /** Hooks interpret extensions; lifecycle and row identity stay shared. */
-export type AcpDialect = {
+export type AcpDialect = AcpContextDialect & {
   /** The session steering extension can join a prompt without cancelling it. */
   sessionSteering?: (initialized: InitializeResponse) => boolean
   /** The reply waits for consumption or prompt settlement, which can outlast the extension timeout. */
@@ -276,9 +277,6 @@ export type AcpDialect = {
   /** A non-empty `plan` after a visible reply with no intervening tool call is a todo reminder
    *  sending the agent back to work, so it marks an in-turn reply boundary (OMP). */
   planEndsReply?: true
-  /** The used count omits the system prompt until the session's first model response, so it is
-   *  held back until one completes. */
-  usageAwaitsResponse?: true
   /** An `in_progress` execute call still open when later planner output arrives in the same turn
    *  was handed off to a background task while `session/prompt` remains open. */
   inTurnBackgroundExecute?: true
@@ -321,7 +319,6 @@ export type AcpDialect = {
     method: string,
     params: unknown
   ): { sessionId: string; promptId: string; stopReason: string } | undefined
-  contextWindow?(models: unknown): number | undefined
   modelEfforts?(model: ModelInfo): AcpAdvertisedEfforts
   /** Efforts of listed model families that `models` advertises only as per-effort variants, and of
    *  `modelOption` choices that group those variants. */
@@ -385,15 +382,10 @@ export type AcpDialect = {
   /** A permission-mode write refused only because the session is mid-turn; it applies once idle. */
   modeChangeBusy?(error: AcpAgentError): boolean
   hookBlock?(meta: unknown): AcpHookBlock | undefined
-  /** Context the agent reports in the prompt result's `_meta`. */
-  promptUsage?(meta: unknown, at: number): AgentSessionContextUsage | undefined
   failedTurnText?(stopReason: string): string
   compactionReply?(text: string): AcpCompactionReply | undefined
   /** Context tokens before and after a compaction, as its reply states them. */
   compactionReplyTokens?(reply: string): AgentSessionCompactionTokens | undefined
-  /** Usage reported during a compaction (its `usage_update` or the dialect's own count) is not the
-   *  compacted context's. */
-  compactionUsageIsStale?: true
   /** The agent's own compaction report, read as the standard `compaction_update`. */
   compactionUpdate?(update: SessionUpdate): CompactionUpdate | undefined
   /** Older servers can mistake /compact for an ordinary prompt. */

@@ -7,6 +7,7 @@ import {
   coldRingFillDashes,
   coldRingTrackDashes,
   contextUsageRingReadout,
+  promptCacheExpiry,
   formatContextTokenCount,
   keyContextUsageRows,
   type NativeChatContextUsageSummary,
@@ -27,13 +28,6 @@ const HOVER_OPEN_DELAY_MS = 150
 const HOVER_CLOSE_DELAY_MS = 100
 
 const usePromptCacheReadout = createPromptCacheReadoutHook({ useEffect, useState })
-
-/** `1h` or `5m`. */
-function formatCacheTtl(ttlSeconds: number): string {
-  return ttlSeconds >= 3600
-    ? `${Math.round(ttlSeconds / 3600)}h`
-    : `${Math.round(ttlSeconds / 60)}m`
-}
 
 /** Card open state where only mouse hover waits, to open and to close; any explicit change drops a pending hover. */
 function useContextCardOpen(): {
@@ -131,33 +125,30 @@ function PromptCacheSection({ cache }: { cache: PromptCacheReadout }): React.JSX
               })}
         </span>
       </div>
-      <p className="mt-1 text-2xs text-muted-foreground">
-        {cold
-          ? t(
-              'components.native-chat.contextUsage.cacheColdNote',
-              'The next message rebuilds the cache, so it costs more.'
-            )
-          : t(
-              'components.native-chat.contextUsage.cacheExpires',
-              'Expires {{time}} · {{ttl}} TTL',
-              {
-                time: new Intl.DateTimeFormat(locale, {
-                  hour: 'numeric',
-                  minute: '2-digit'
-                }).format(cache.expiresAt),
-                ttl: formatCacheTtl(cache.ttlSeconds)
-              }
-            )}
-      </p>
+      {!(cold && cache.estimated) && (
+        <p className="mt-1 text-2xs text-muted-foreground">
+          {cold
+            ? t(
+                'components.native-chat.contextUsage.cacheColdNote',
+                'The next message rebuilds the cache, so it costs more.'
+              )
+            : t(
+                'components.native-chat.contextUsage.cacheExpires',
+                'Expires {{time}} · {{ttl}} TTL',
+                promptCacheExpiry(cache, locale)
+              )}
+        </p>
+      )}
     </div>
   )
 }
 
-/** A single reading uses the ring; a series opens an inspectable chart. */
 export function NativeChatContextUsageRing({
-  usage
+  usage,
+  showMiniChart = true
 }: {
   usage: NativeChatContextUsageSummary
+  showMiniChart?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const chart = useMemo(
@@ -229,7 +220,7 @@ export function NativeChatContextUsageRing({
               setOpen(true)
             }}
           >
-            {chart ? (
+            {showMiniChart && chart ? (
               <ContextPlot chart={chart} mini cold={cold} />
             ) : (
               <svg

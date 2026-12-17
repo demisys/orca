@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { isRuntimePathAbsolute } from '../../../shared/file-access/cross-platform-path'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { freehandPromptCache } from '../../freehand/freehand-prompt-cache'
 import type { AcpDialect } from './acp-dialect'
 
 // Earlier servers acknowledged queueing, even if a refusal later discarded the message.
@@ -12,6 +13,19 @@ const steeringReceipts = lazyZodSchema(() =>
 
 const compaction = lazyZodSchema(() =>
   z.looseObject({ compaction: z.looseObject({ supported: z.literal(true) }) })
+)
+
+const usageMeta = lazyZodSchema(() =>
+  z.object({
+    kind: z.enum(['model_call', 'compaction', 'transcript_edit']),
+    turn: z.int().nonnegative(),
+    model: z.string().min(1),
+    capturedAt: z.int().positive(),
+    requestedAt: z.int().positive().optional(),
+    tokensBefore: z.int().nonnegative().optional(),
+    cachedTokens: z.int().nonnegative().optional(),
+    cacheWriteTokens: z.int().nonnegative().optional()
+  })
 )
 
 const commandOriginSchema = lazyZodSchema(() =>
@@ -33,6 +47,28 @@ const commandOriginSchema = lazyZodSchema(() =>
 const compactAtStart = /^\/compact(?=$|[\p{White_Space}\u001c-\u001f])/u
 
 export const FREEHAND_ACP_DIALECT: AcpDialect = {
+  usageMetadata: (update) => {
+    const meta = usageMeta.safeParse(update._meta?.['freehand/usage']).data
+    if (!meta) {
+      return undefined
+    }
+    const promptCache = freehandPromptCache({ ...meta, edited: meta.kind !== 'model_call' })
+    const change =
+      meta.kind === 'transcript_edit'
+        ? 'trim'
+        : meta.kind === 'compaction'
+          ? 'compaction'
+          : undefined
+    return {
+      capturedAt: meta.capturedAt,
+      provider: {
+        readings: [
+          { turn: meta.turn, usedTokens: update.used, change, tokensBefore: meta.tokensBefore }
+        ],
+        promptCache
+      }
+    }
+  },
   commandOrigin: ({ _meta }) => {
     const origin = _meta?.['freehand/command']
     if (origin === undefined) {

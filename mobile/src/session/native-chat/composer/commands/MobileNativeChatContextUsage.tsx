@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native'
 import Svg, { Circle } from 'react-native-svg'
 import {
   contextUsageRingReadout,
+  promptCacheExpiry,
   type NativeChatContextUsageSummary,
   type PromptCacheReadout
 } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
@@ -166,13 +167,6 @@ export function MobileNativeChatContextSection({
   )
 }
 
-/** `1h` or `5m`. */
-function formatCacheTtl(ttlSeconds: number): string {
-  return ttlSeconds >= 3600
-    ? `${Math.round(ttlSeconds / 3600)}h`
-    : `${Math.round(ttlSeconds / 60)}m`
-}
-
 function PromptCacheRow({ cache }: { cache: PromptCacheReadout }): React.JSX.Element {
   const colors = useMobileColors()
   const t = useMobileTranslation()
@@ -183,16 +177,17 @@ function PromptCacheRow({ cache }: { cache: PromptCacheReadout }): React.JSX.Ele
       title={t('chat.contextUsage.cacheTitle', 'Prompt cache')}
       subtitle={
         cold
-          ? t(
-              'chat.contextUsage.cacheColdNote',
-              'The next message rebuilds the cache, so it costs more.'
+          ? cache.estimated
+            ? undefined
+            : t(
+                'chat.contextUsage.cacheColdNote',
+                'The next message rebuilds the cache, so it costs more.'
+              )
+          : t(
+              'chat.contextUsage.cacheExpires',
+              'Expires {{time}} · {{ttl}} TTL',
+              promptCacheExpiry(cache, locale)
             )
-          : t('chat.contextUsage.cacheExpires', 'Expires {{time}} · {{ttl}} TTL', {
-              time: new Intl.DateTimeFormat(locale, { hour: 'numeric', minute: '2-digit' }).format(
-                cache.expiresAt
-              ),
-              ttl: formatCacheTtl(cache.ttlSeconds)
-            })
       }
       value={
         cold
