@@ -20,6 +20,7 @@ import {
   type PersonTypist
 } from '../../../../shared/agent-session/journal/agent-journal-typed-by'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { newestOpenStructuredAgentSessionAsyncQuestion } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
 import { structuredAgentSessionAwaitedPrompt } from '../../../../shared/agent-session/view/structured-agent-session-awaited-prompt'
 import { agentJournalCardReturnedItemIds } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { channelReplyDetails, type ReplyDetails } from './channel-reply-details'
@@ -70,6 +71,10 @@ export function projectChannelHistory(
     }
   }
   const showReply = (id: string) => !privateTurns.has(id) && (replyVisibility.get(id) ?? !hasOlder)
+  const asyncQuestion =
+    status.awaitsQuestion && !status.awaitsApproval && !status.awaitsBlockingQuestion
+      ? newestOpenStructuredAgentSessionAsyncQuestion(items, submissions)
+      : undefined
   let prompt: string | undefined
   const mail = new Map<string, ChannelMessage>()
   // A busy turn's opening row may have fallen outside the bounded tail.
@@ -120,12 +125,20 @@ export function projectChannelHistory(
       continue
     }
     const turnId = turnScope?.kind === 'turn' ? turnScope.turnItemId : fallback
+    const visiblePrompt =
+      turnScope?.kind === 'turn' && replyVisibility.get(turnId) && showReply(turnId)
     if (
+      visiblePrompt &&
+      asyncQuestion?.itemId === itemId &&
+      status.awaitsQuestion?.itemId === itemId &&
+      asyncQuestion.text === status.awaitsQuestion.text
+    ) {
+      prompt = asyncQuestion.text
+    }
+    if (
+      visiblePrompt &&
       (body.kind === 'approval' || body.kind === 'question') &&
-      body.resolution.state === 'pending' &&
-      turnScope?.kind === 'turn' &&
-      replyVisibility.get(turnId) &&
-      showReply(turnId)
+      body.resolution.state === 'pending'
     ) {
       const { awaitsApproval, awaitsBlockingQuestion } = structuredAgentSessionAwaitedPrompt([item])
       if (

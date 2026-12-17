@@ -1,5 +1,10 @@
 // Journal unconfirmed drafts synchronously on unload; journal returned additions immediately because crashes skip unload and their source is deleted.
 
+import {
+  compactChannelReceipt,
+  restoreChannelReceipt,
+  type ChannelReceipt
+} from './native-chat-channel-revision'
 import { isChannelDraftScope } from './native-chat-draft-scope'
 import {
   confirmedChannelDrafts,
@@ -15,7 +20,7 @@ import {
 } from './native-chat-composer-draft-storage'
 
 const JOURNAL_KEY = 'orca:nativeChatComposerDraftJournal:v1'
-// Cap whole drafts and additions separately to protect localStorage quota; always retain tiny removal entries to prevent sent drafts returning.
+// Cap draft bodies and additions separately. Small receipts and removals prevent delivered drafts returning.
 export const MAX_JOURNAL_CHARS = 256_000
 export const MAX_JOURNAL_ADDITIONS_CHARS = 800_000
 
@@ -25,7 +30,8 @@ const THIS_RUN = `${Date.now()}-${Math.random()}`
 type EntryBase = { readonly scopeKey: string; readonly at: number; readonly run?: string }
 type DraftEntry = EntryBase & UnconfirmedDraftChange & { readonly channelBaseAt?: number | null }
 type AdditionEntry = EntryBase & { readonly addition: NativeChatComposerDraftAddition }
-type JournalEntry = DraftEntry | AdditionEntry
+type ReceiptEntry = EntryBase & { readonly channelBaseAt: number; readonly receipt: ChannelReceipt }
+type JournalEntry = DraftEntry | AdditionEntry | ReceiptEntry
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -44,6 +50,28 @@ function parseEntry(entry: unknown): JournalEntry[] {
     return []
   }
   const run = typeof entry.run === 'string' ? entry.run : undefined
+  if ('receipt' in entry) {
+    const { receipt, channelBaseAt } = entry
+    if (
+      !isChannelDraftScope(scopeKey) ||
+      typeof channelBaseAt !== 'number' ||
+      !isRecord(receipt) ||
+      typeof receipt.edit !== 'string' ||
+      !Array.isArray(receipt.remaining) ||
+      !receipt.remaining.every(Number.isSafeInteger)
+    ) {
+      return []
+    }
+    return [
+      {
+        scopeKey,
+        at,
+        run,
+        channelBaseAt,
+        receipt: { edit: receipt.edit, remaining: receipt.remaining }
+      }
+    ]
+  }
   if (!isRecord(addition)) {
     const channelBaseAt =
       typeof entry.channelBaseAt === 'number' || entry.channelBaseAt === null
@@ -123,15 +151,25 @@ export function replayNativeChatComposerDraftJournal(
       continue
     }
     const stored = drafts.get(entry.scopeKey)
-    if (
-      (stored && stored.savedAt >= entry.at) ||
-      (entry.channelBaseAt !== undefined && entry.channelBaseAt !== (stored?.savedAt ?? null))
-    ) {
+    // Channel writes compare an exact base; clocks in different windows need not be ordered.
+    const stale =
+      entry.channelBaseAt !== undefined
+        ? entry.channelBaseAt !== (stored?.savedAt ?? null)
+        : stored && stored.savedAt >= entry.at
+    if (stale) {
       pruneNativeChatComposerDraftJournal(entry.scopeKey, entry.at)
       continue
     }
-    drafts.set(entry.scopeKey, entry.draft)
-    if (!entry.draft) {
+    const draft =
+      'receipt' in entry
+        ? restoreChannelReceipt(entry.scopeKey, stored, entry.receipt, entry.at)
+        : entry.draft
+    if (draft === undefined) {
+      pruneNativeChatComposerDraftJournal(entry.scopeKey, entry.at)
+      continue
+    }
+    drafts.set(entry.scopeKey, draft)
+    if (!draft) {
       removedAt.set(entry.scopeKey, entry.at)
     }
     changed.add(entry.scopeKey)
@@ -163,22 +201,28 @@ export function journalNativeChatComposerDraftChanges(
     return
   }
   const kept = readEntries().filter((entry) => isAddition(entry) || !changes.has(entry.scopeKey))
-  let used = JSON.stringify(kept.filter((entry) => !isAddition(entry) && entry.draft)).length
+  let used = JSON.stringify(kept.filter((entry) => 'draft' in entry && entry.draft)).length
   const added: JournalEntry[] = []
   const bySize = [...changes]
-    .map(([scopeKey, change]) => ({
-      scopeKey,
-      ...change,
-      run: THIS_RUN,
+    .map(([scopeKey, change]): DraftEntry | ReceiptEntry => {
+      const entry = { scopeKey, at: change.at, run: THIS_RUN }
+      if (!isChannelDraftScope(scopeKey)) {
+        return { ...entry, draft: change.draft }
+      }
       // An earlier recipient may have committed while this receipt waited for its turn.
-      ...(isChannelDraftScope(scopeKey)
-        ? { channelBaseAt: confirmedChannelDrafts.get(scopeKey)?.savedAt ?? null }
-        : {})
-    }))
+      const base = confirmedChannelDrafts.get(scopeKey)
+      if (base && change.draft) {
+        const receipt = compactChannelReceipt(scopeKey, base, change.draft)
+        if (receipt) {
+          return { ...entry, channelBaseAt: base.savedAt, receipt }
+        }
+      }
+      return { ...entry, draft: change.draft, channelBaseAt: base?.savedAt ?? null }
+    })
     .map((entry) => ({ entry, size: JSON.stringify(entry).length + 1 }))
     .sort((left, right) => left.size - right.size)
   for (const { entry, size } of bySize) {
-    if (!entry.draft) {
+    if ('receipt' in entry || !entry.draft) {
       added.push(entry)
       continue
     }

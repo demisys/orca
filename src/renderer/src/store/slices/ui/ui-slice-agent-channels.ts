@@ -130,7 +130,8 @@ export function createChannelActions(set: UISliceSet, get: UISliceGet): ChannelS
       const previous = state.channelDrafts[id]
       const scope = channelDraftScopeKey(id)
       set({ channelDrafts: { ...state.channelDrafts, [id]: draft } })
-      if (previous?.sending && (draft.sending || draft.error || draft.notice)) {
+      const receipt = previous?.sending && Boolean(draft.sending || draft.error || draft.notice)
+      if (receipt) {
         if (!matchesChannelInput(scope, previous)) {
           restoreChannelDraft(id)
           return
@@ -144,7 +145,8 @@ export function createChannelActions(set: UISliceSet, get: UISliceGet): ChannelS
         {
           text: draft.text,
           channelRecipients: draft.recipients.length ? draft.recipients : undefined,
-          channelReferences: draft.references
+          channelReferences: draft.references,
+          channelReceipt: receipt
         },
         draft.sending || draft.error || draft.notice ? 'immediate' : 'deferred'
       )

@@ -3,7 +3,7 @@ import type { AgentJournalRenderItem } from '../../../../shared/agent-session/jo
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { projectChannelHistory } from './channel-history'
 
-it('hides the answer and pending question when private mail steers a public turn', () => {
+it('previews verified public questions but hides questions and answers after private steering', () => {
   const member = {
     alias: 'ios',
     worktreeId: 'folder:app',
@@ -47,12 +47,24 @@ it('hides the answer and pending question when private mail steers a public turn
     role: 'assistant',
     blocks: [{ type: 'text', text: 'Answer' }]
   })
-  function project(link?: 'scope' | 'submission') {
+  const asyncQuestion = item(4, 'async', {
+    kind: 'message',
+    role: 'assistant',
+    blocks: [
+      {
+        type: 'tool-call',
+        name: 'request_user_input_async',
+        callId: 'call-1',
+        input: { questions: [{ title: 'Which release?' }] }
+      }
+    ]
+  })
+  function project(link?: 'scope' | 'submission', pending = question) {
     const items = [
       opener,
       turn,
       ...(link ? [{ ...steer, turnScope: link === 'scope' ? turnScope : undefined }] : []),
-      { ...question, turnScope },
+      { ...pending, turnScope },
       { ...reply, turnScope }
     ]
     const { messages, prompt } = projectChannelHistory(
@@ -91,7 +103,9 @@ it('hides the answer and pending question when private mail steers a public turn
         status: 'attention',
         latestPrompt: 'Plan',
         updatedAt: 5,
-        awaitsBlockingQuestion: { text: 'Proceed?' }
+        ...(pending === question
+          ? { awaitsBlockingQuestion: { text: 'Proceed?' } }
+          : { awaitsQuestion: { itemId: 'async', text: 'Which release?' }, awaitsAnswer: true })
       }
     )
     return { texts: messages.map((m) => m.text), prompt }
@@ -99,4 +113,6 @@ it('hides the answer and pending question when private mail steers a public turn
   expect(project()).toEqual({ texts: ['Plan', 'Answer'], prompt: 'Proceed?' })
   expect(project('scope')).toEqual({ texts: ['Plan'], prompt: undefined })
   expect(project('submission')).toEqual({ texts: ['Plan'], prompt: undefined })
+  expect(project('scope', asyncQuestion).prompt).toBeUndefined()
+  expect(project(undefined, asyncQuestion).prompt).toBe('Which release?')
 })

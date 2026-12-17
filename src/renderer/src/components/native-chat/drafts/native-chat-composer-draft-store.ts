@@ -1,3 +1,4 @@
+import { channelEditRevision } from './native-chat-channel-revision'
 import { isChannelDraftScope } from './native-chat-draft-scope'
 import type {
   NativeChatComposerDraft,
@@ -197,6 +198,7 @@ export function updateNativeChatComposerDraft(
       ? current.images
       : [...images],
     savedAt: nextSavedAt(),
+    ...(change.channelReceipt ? { channelReceiptOf: channelEditRevision(scopeKey, current) } : {}),
     ...(owner ? { owner } : {}),
     ...(targetSelection ? { targetSelection } : {}),
     ...(channelReferences?.length ? { channelReferences } : {}),

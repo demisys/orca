@@ -1,6 +1,10 @@
+import { canEditOverChannelReceipt } from './native-chat-channel-revision'
 import type { ChannelMember } from '../../../../../shared/agent-session/agent-channels'
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
-import { snapshotNativeChatComposerDraftJournal } from './native-chat-composer-draft-journal'
+import {
+  replayNativeChatComposerDraftJournal,
+  snapshotNativeChatComposerDraftJournal
+} from './native-chat-composer-draft-journal'
 import { isChannelDraftScope } from './native-chat-draft-scope'
 import {
   confirmedChannelDrafts,
@@ -64,7 +68,10 @@ export async function persistChannelDraft(
   let conflict: StoredNativeChatComposerDraft | null | undefined
   await nativeChatComposerDraftStorage().update(scopeKey, (stored) => {
     const before = parseStoredNativeChatComposerDraft(stored)
-    if (!persistedUIValuesEqual(before, base)) {
+    if (
+      !persistedUIValuesEqual(before, base) &&
+      !canEditOverChannelReceipt(scopeKey, base, before, change.draft)
+    ) {
       conflict = before
       return undefined
     }
@@ -106,11 +113,17 @@ export async function isChannelDraftCheckpointed(
   // A peer can have delivered this exact draft but failed to save its receipt in IndexedDB.
   const pending = journal.find(
     (entry) =>
-      entry.scopeKey === scopeKey && 'draft' in entry && entry.channelBaseAt === stored.savedAt
+      entry.scopeKey === scopeKey &&
+      'channelBaseAt' in entry &&
+      entry.channelBaseAt === stored.savedAt
   )
-  if (pending && 'draft' in pending) {
+  if (pending) {
+    const restored = new Map<string, StoredNativeChatComposerDraft | null>([[scopeKey, stored]])
+    if (!replayNativeChatComposerDraftJournal(restored, [pending]).has(scopeKey)) {
+      return false
+    }
     dirtyScopes.add(scopeKey)
-    installNativeChatDraftRecord(scopeKey, pending.draft ?? undefined)
+    installNativeChatDraftRecord(scopeKey, restored.get(scopeKey) ?? undefined)
     notifyScope(scopeKey)
     return false
   }
